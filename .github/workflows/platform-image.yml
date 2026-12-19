@@ -8,6 +8,8 @@ on:
       - .github/workflows/platform-image.yml
       - .dockerignore
       - Dockerfile
+      - .env.example
+      - docker-compose.yml
       - docker-compose.oneclick.yml
       - requirements.txt
       - main.py
@@ -34,11 +36,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Validate standalone Compose file
-        env:
-          PUBLIC_HOSTNAME: panel.example.org
+      - name: Validate direct HTTP deployment and optional proxy settings
         run: |
-          docker compose -f docker-compose.oneclick.yml config --quiet
+          python - <<'PY'
+          import json, os, shutil, subprocess
+          from pathlib import Path
+          shutil.copyfile('.env.example', '.env')
+          try:
+              for path in ('docker-compose.oneclick.yml', 'docker-compose.yml'):
+                  for settings in ({}, {'WEB_PORT': '18080', 'PUBLIC_BASE_URL': 'https://bot.example.com'}):
+                      raw = subprocess.check_output(['docker', 'compose', '-f', path, 'config', '--format', 'json'],
+                                                    env={**os.environ, **settings})
+                      services = json.loads(raw)['services']
+                      assert list(services) == ['betterforward-platform']
+                      app = services['betterforward-platform']
+                      port, = app['ports']
+                      assert port['target'] == 8080 and port['published'] == settings.get('WEB_PORT', '8080')
+                      assert not port.get('host_ip')
+                      assert app['environment']['PUBLIC_BASE_URL'] == settings.get('PUBLIC_BASE_URL', '')
+          finally:
+              Path('.env').unlink()
+          PY
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
         with:
@@ -63,12 +81,13 @@ jobs:
             org.opencontainers.image.licenses=MIT
       - name: Check the published image before updating latest
         env:
-          PUBLIC_HOSTNAME: localhost
+          WEB_PORT: '18080'
           BF_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
           COMPOSE_FILE: docker-compose.oneclick.yml
         run: |
           docker compose up -d --wait --wait-timeout 120
-          curl -kfsS --retry 8 --retry-all-errors --retry-delay 2 https://localhost/api/auth/public-config >/dev/null
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'BetterForward'
+          curl -fsS http://127.0.0.1:18080/api/auth/public-config | python -c "import json, sys; assert json.load(sys.stdin)['telegram_https_configured'] is False"
           docker compose exec -T betterforward-platform python - <<'PY'
           import json, os, urllib.request
           from pathlib import Path

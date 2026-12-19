@@ -1,7 +1,0 @@
-{
-    email {$CADDY_EMAIL}
-}
-
-{$PUBLIC_HOSTNAME} {
-    reverse_proxy betterforward-platform:8080
-}

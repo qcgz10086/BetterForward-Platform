@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode
 import httpx
 from telebot import TeleBot, types
 from platform_app.db import connection, get_platform_setting, set_platform_setting
+from platform_app.settings import HTTPS_SETUP
 
 logger = logging.getLogger(__name__)
 WIDGET_CACHE_SECONDS = 60
@@ -18,7 +19,8 @@ WIDGET_CACHE_SECONDS = 60
 class MasterBot:
     def __init__(self, settings):
         self.settings = settings
-        self.bot = TeleBot(settings.master_bot_token, threaded=False) if settings.master_bot_token else None
+        token = settings.telegram_login_token
+        self.bot = TeleBot(token, threaded=False) if token else None
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="master-bot")
         self.slots = threading.BoundedSemaphore(100)
         self.last_alerts = {}
@@ -54,6 +56,8 @@ class MasterBot:
             conn.execute("DELETE FROM platform_settings WHERE key='master_bot_username'")
             conn.commit()
         if not self.bot:
+            if self.settings.master_bot_token:
+                logger.warning(HTTPS_SETUP)
             return
         try:
             me = self.bot.get_me()

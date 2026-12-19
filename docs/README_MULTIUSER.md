@@ -4,25 +4,26 @@ BetterForward Platform 为多个 Telegram Bot 提供同源 Web 控制台和 Tele
 
 ## 单文件部署
 
-在新服务器上安装 Docker 和 Compose v2.20 以上版本。下载 [docker-compose.oneclick.yml](../docker-compose.oneclick.yml) 到独立目录。将域名解析到该服务器，确保 TCP 80 和 443 可用。若有其他服务已占用这两个端口，请先安排反向代理。平台容器使用内部端口 8080。
+在服务器上安装 Docker 和 Compose v2.20 以上版本。下载 [docker-compose.oneclick.yml](../docker-compose.oneclick.yml) 到空目录。平台只启动一个容器，默认发布 TCP 8080。在防火墙和云安全组放行该端口后，即可通过 `http://服务器公网IP:8080` 访问控制台。
 
 镜像托管在 GitHub Container Registry。使用私有镜像时，用有读取权限的账号运行 `docker login ghcr.io -u 你的GitHub用户名`，在密码提示处输入带有 `read:packages` 权限的 GitHub 经典个人访问令牌。只在 Docker 登录时使用该令牌。
 
-**快速启动：** 在 Linux 的部署目录里执行以下命令，将 `bot.example.com` 换成实际域名。只填域名，不带协议、端口或路径。
+**快速启动：** 在 Linux 的部署目录里执行以下命令：
 
 ```sh
-PUBLIC_HOSTNAME=bot.example.com docker compose -f docker-compose.oneclick.yml up -d --wait
+docker compose -f docker-compose.oneclick.yml up -d --wait
 sudo cat ./keys/initial-admin-password
 ```
 
-用 `admin` 和显示的初始密码登录 HTTPS 控制台。更改密码后可删除 `keys/initial-admin-password`。该文件只记录首次生成的密码，重建容器不会重置管理员密码。确认域名证书已签发后，再在平台接入转发机器人。
+用 `admin` 和显示的初始密码登录控制台。更改密码后可删除 `keys/initial-admin-password`。该文件只记录首次生成的密码，重建容器不会重置管理员密码。HTTP 直连可管理账户和平台设置。**Telegram Webhook 和 Mini App 需要公网 HTTPS，请先[自行配置反向代理](#配置-telegram-反向代理)。**
 
 **长期运行或使用面板：** 通过面板的环境变量，或在部署目录创建仅自己可读的 `.env`，持久保存以下配置。填好后每次启动或更新只需执行下一段命令。使用面板时，将 YAML 的内容粘贴到 Compose 编辑器并在镜像仓库中配置 GHCR 登录信息。
 
 | 变量 | 用途 |
 | --- | --- |
-| `PUBLIC_HOSTNAME` | 必填，例如 `bot.example.com`。自动生成平台地址和 Webhook 地址。 |
-| `MASTER_BOT_TOKEN` | 可选。填入母机器人的 Token 后启用 Telegram 登录、菜单和通知。转发机器人在控制台单独接入。 |
+| `WEB_PORT` | 外部 HTTP 端口，默认 `8080`。例如填 `18080`，访问 `http://服务器公网IP:18080`。容器内端口固定为 `8080`。 |
+| `PUBLIC_BASE_URL` | 仅访问控制台时留空。接入 Telegram 时填写反向代理的公网 HTTPS 地址，例如 `https://bot.example.com`。 |
+| `MASTER_BOT_TOKEN` | 可选。配好 HTTPS 后填入母机器人的 Token，启用 Telegram 登录、菜单和通知。转发机器人在控制台单独接入。 |
 | `ADMIN_INIT_USERNAME` | 初始管理员账号，默认 `admin`。 |
 | `ADMIN_INIT_PASSWORD` | 仅首次创建账户使用。留空自动生成，手动设置时不会生成密码文件。 |
 | `BF_IMAGE` | 可选。可固定为仓库镜像的完整提交编号标签，或改用自己的镜像。 |
@@ -31,19 +32,26 @@ sudo cat ./keys/initial-admin-password
 docker compose -f docker-compose.oneclick.yml up -d --pull always --wait
 ```
 
-如果只在命令行指定域名，每次调用 Compose 都要给出同一 `PUBLIC_HOSTNAME`。不要在已有生产站点旁使用相同机器人 Token 试运行第二套平台，否则 Telegram 会把消息投递到新站。
+**从旧版升级：** 如果原来由内置 Caddy 提供 HTTPS，先准备好自己的反向代理和 `PUBLIC_BASE_URL`。在原部署目录替换 YML，确认项目名相同，执行上面的更新命令时追加 `--remove-orphans`，移除原项目的旧代理容器并释放其端口。使用原 `data/` 和 `keys/` 目录。
 
 **数据与恢复：** 数据库保存在 `./data`。首次启动自动生成 `./keys/master.key` 和 `./keys/jwt.key`，分别用于机器人 Token 加密和登录签名。单独备份 `keys/` 及自建的 `.env`，整站备份文件不含这些密钥。使用已有数据库时，先放回原密钥再启动。除部署方式注明的差异外，以下机器人设置和控制台操作通用。
 
+## 配置 Telegram 反向代理
+
+1. 将域名解析到自己的反向代理，在代理上配置有效的公网 HTTPS 证书。推荐使用标准 HTTPS 端口 443。平台容器继续提供 HTTP 服务。
+2. 将该域名的整个站点转发到 `http://127.0.0.1:8080`（代理运行在同一宿主机的示例）。如果修改了 `WEB_PORT`，请使用对应端口；代理在其他机器或容器内时，改用代理能访问的平台地址。保留原路径、请求方法和请求头，特别是 `/webhook/` 和 `X-Telegram-Bot-Api-Secret-Token`。不要给 Webhook 路径附加登录验证。需要网页恢复备份时，将代理上传上限设为至少 132 MiB。
+3. 在部署目录的 `.env` 或面板环境变量设置 `PUBLIC_BASE_URL=https://bot.example.com`，换成自己的公网地址，不附加路径。单文件版执行 `docker compose -f docker-compose.oneclick.yml up -d --wait`，源码版执行 `docker compose up -d`。更改环境变量后需要重建容器，单纯重启不会应用新值。
+4. 打开自己的 HTTPS 地址，确认可登录后再填写机器人 Token。平台会注册 Webhook。测试另一套平台时使用独立的机器人，避免切走原站的消息。
+
 ## 源码部署环境变量
 
-将 `.env.example` 复制为 `.env` 后，按部署环境填写配置。首次启动前请替换示例域名、两项密钥和管理员密码。
+将 `.env.example` 复制为 `.env`，首次启动前设置两项独立密钥和管理员密码。
 
-- PUBLIC_BASE_URL：平台对外访问的 HTTPS 地址。Telegram Webhook、Mini App 和母机器人菜单都使用这个地址。
-- PUBLIC_HOSTNAME 填写同一域名，例如 `bf.example.com`。CADDY_EMAIL 填写证书申请联系邮箱。Compose 将这两项传给 Caddy。
+- `WEB_PORT`：宿主机发布的 HTTP 端口，默认 `8080`。
+- `PUBLIC_BASE_URL`：使用 Telegram 时填写外部反向代理的公网 HTTPS 地址。仅使用网页账号管理平台时可留空。
 - MASTER_ENCRYPTION_KEY：用于 AES-256-GCM 加密托管 Bot Token。
 - JWT_SECRET_KEY：用于签发平台登录令牌。
-- `MASTER_BOT_TOKEN` 可留空。配置后启用 Mini App 登录、Telegram Login Widget、邀请码深链和异常通知。母机器人和转发机器人需要各自独立的 Token。
+- `MASTER_BOT_TOKEN` 可留空。配好 HTTPS 和母机器人后可使用 Mini App 登录、Telegram Login Widget、邀请码深链和异常通知。母机器人和转发机器人需要各自独立的 Token。
 - DATA_DIR：平台持久化目录。容器部署时默认使用 /app/data。
 - ADMIN_INIT_USERNAME 与 ADMIN_INIT_PASSWORD：首次初始化空数据库时创建的超级管理员。
 - DEFAULT_REGISTRATION_MODE：invite_only、open 或 closed。
@@ -75,10 +83,10 @@ docker compose -f docker-compose.oneclick.yml up -d --pull always --wait
 Windows PowerShell：
 
     Copy-Item .env.example .env
-    # 编辑 .env，填写域名、密钥和管理员密码
+    # 编辑 .env，填写密钥和管理员密码，按需修改 WEB_PORT
     docker compose up -d --build
 
-Caddy 会监听 80/443 并自动申请证书。平台 API、Web 控制台和 Telegram Webhook 共用一个域名。查看运行状态：
+打开 `http://服务器公网IP:8080` 访问控制台。接入 Telegram 前请先[配置 HTTPS 反向代理](#配置-telegram-反向代理)。查看运行状态：
 
     docker compose logs -f betterforward-platform
 
@@ -139,7 +147,7 @@ Caddy 会监听 80/443 并自动申请证书。平台 API、Web 控制台和 Tel
 如果备份期间新增、删除、暂停机器人，或更换 Token 等连接设置，平台在导出结束时会核对清单。收到变动提示后，请等修改完成再下载。
 
 1. 管理员在“系统设置 → 整站备份与迁移”下载整站备份。文件包含平台账号、Telegram 绑定、邀请码、系统设置、加密后的托管 Bot Token 和全部机器人数据。单个数据库上限 8 GiB，每个垃圾词文件上限 2 MiB。平台库和各机器人库依次取快照，正式迁移时先暂停外部写入、等待队列清空，导出最后一份备份并停止旧服务。
-2. 单独保管旧站 `.env`。新服务器使用相同版本的程序、原 `MASTER_ENCRYPTION_KEY` 和母机器人 Token，配置 `JWT_SECRET_KEY`、`PUBLIC_BASE_URL` 和 `PUBLIC_HOSTNAME`。单文件版将原 `keys/` 复制到新部署目录，设置 `PUBLIC_HOSTNAME` 和原母机器人 Token。换域名时同步更新 DNS 和 BotFather 的登录域名。恢复命令会检查主密钥、数据库完整性、机器人身份和群绑定，只写入新的目标目录。
+2. 单独保管旧站 `.env`。新服务器使用相同版本的程序。源码版使用原 `MASTER_ENCRYPTION_KEY` 和 `JWT_SECRET_KEY`，单文件版将原 `keys/` 复制到新部署目录。恢复 Telegram 服务前，配置 HTTPS 反向代理、`PUBLIC_BASE_URL` 和原母机器人 Token。换域名时同步更新 DNS 和 BotFather 的登录域名。恢复命令会检查主密钥、数据库完整性、机器人身份和群绑定，只写入新的目标目录。
 3. 在新服务器的项目目录新建 `migration` 文件夹，把整站备份放入并命名为 `platform.bfb`。Docker Compose 部署可执行以下命令，按提示输入备份密码：
 
     ```sh
@@ -147,7 +155,7 @@ Caddy 会监听 80/443 并自动申请证书。平台 API、Web 控制台和 Tel
     docker compose run --rm --no-deps -v "$PWD/migration:/migration" betterforward-platform python -m platform_app.backup /migration/platform.bfb /migration/restored-data
     ```
 
-    单文件版请改用以下命令，在部署目录的 `.env` 中配置域名，或提前导出 `PUBLIC_HOSTNAME`：
+    单文件版请改用以下命令：
 
     ```sh
     docker compose -f docker-compose.oneclick.yml run --rm --no-deps -v "$PWD/migration:/migration" betterforward-platform python -m platform_app.backup /migration/platform.bfb /migration/restored-data

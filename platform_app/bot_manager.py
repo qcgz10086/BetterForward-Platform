@@ -20,6 +20,7 @@ from platform_app.broadcasts import BroadcastService
 from platform_app.dispatcher import MultiBotDispatcher
 from platform_app.group_history import activate_group
 from platform_app.security import decrypt_bot_token, encrypt_bot_token, mask_bot_token
+from platform_app.settings import HTTPS_SETUP
 from src.bot import TGBot, temporary_api_url
 from src.database import Database
 from src.utils.spam_detectors import KeywordSpamDetector
@@ -170,6 +171,8 @@ class BotManager:
 
     def create_bot(self, owner, token, language="zh_CN", group_id=None, tg_api_url="", *,
                    initialize_storage=None, expected_tg_id=None):
+        if not self.settings.telegram_https_configured:
+            raise HTTPException(503, HTTPS_SETUP)
         with connection() as conn:
             self._check_quota(conn, owner["id"])
         if self.master_id and token.partition(":")[0] == self.master_id:
@@ -272,6 +275,9 @@ class BotManager:
                 owner = conn.execute("SELECT is_active FROM users WHERE id=?", (row["owner_id"],)).fetchone()
             if not owner or not owner[0]:
                 self.set_status(bot_id, "stopped", "机器人所属账户已停用")
+                return
+            if not self.settings.telegram_https_configured:
+                self.set_status(bot_id, "error", HTTPS_SETUP)
                 return
             failure = WEBHOOK_ERROR
             try:
@@ -386,6 +392,8 @@ class BotManager:
 
     def _check_locked(self, bot_id):
         row = self.row(bot_id)
+        if not self.settings.telegram_https_configured:
+            raise HTTPException(503, HTTPS_SETUP)
         if str(row["tg_bot_id"]) == self.master_id:
             raise HTTPException(409, MASTER_CONFLICT)
         self.storage_path(bot_id)

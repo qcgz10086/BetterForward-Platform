@@ -15,23 +15,26 @@
 
 ## 单文件一键部署（推荐）
 
-下载 [docker-compose.oneclick.yml](docker-compose.oneclick.yml)，放进服务器的空目录。使用 Docker Compose v2.20 或更高版本，将域名解析到服务器并开放 TCP 80 和 443 端口。平台使用预构建镜像，Caddy 自动申请和续期 HTTPS 证书。
+下载 [docker-compose.oneclick.yml](docker-compose.oneclick.yml)，放进服务器的空目录。使用 Docker Compose v2.20 或更高版本，在服务器防火墙和云安全组放行 TCP 8080。Web 控制台可直接通过 IP 和端口访问，无需域名。
 
 如果镜像是私有的，先执行 `docker login ghcr.io -u 你的GitHub用户名`。在密码提示处粘贴具有 `read:packages` 权限的 GitHub 经典个人访问令牌。账号需要有该镜像的读取权限。
 
-将下面的域名改成自己的域名，在文件所在目录执行：
+在文件所在目录执行：
 
 ```sh
-PUBLIC_HOSTNAME=bot.example.com docker compose -f docker-compose.oneclick.yml up -d --wait
+docker compose -f docker-compose.oneclick.yml up -d --wait
+sudo cat ./keys/initial-admin-password
 ```
 
-首次启动后，执行 `sudo cat ./keys/initial-admin-password` 查看随机密码，用 `admin` 登录自己的 HTTPS 地址，再到“个人中心”更改密码。需要母机器人时，按[配置和更新说明](docs/README_MULTIUSER.md#单文件部署)填写 `MASTER_BOT_TOKEN`。
+打开 `http://服务器公网IP:8080`，用 `admin` 和上面显示的随机密码登录，在“个人中心”更改密码。要换端口，在同目录的 `.env` 中写入 `WEB_PORT=18080`，重新执行启动命令，并放行新端口。
+
+**Telegram Webhook 和 Mini App 需要公网 HTTPS。** 请[自行配置 HTTPS 反向代理](docs/README_MULTIUSER.md#配置-telegram-反向代理)，将整个站点转发到平台 HTTP 端口，在 `.env` 设置 `PUBLIC_BASE_URL=https://bot.example.com`（换成自己的域名），再执行启动命令。HTTP 直连时可用账号密码管理平台；接入机器人时请通过 HTTPS 地址提交 Token。
 
 保留启动目录中的 `data/` 和 `keys/`。迁移时需要原 `keys/master.key` 解密机器人 Token。
 
 ## 使用源码构建部署
 
-准备好 Docker、Compose 和指向服务器的域名，确保服务器可接收 80 和 443 端口的请求。在项目根目录复制配置模板：
+安装 Docker 和 Compose，在项目根目录复制配置模板：
 
 ```sh
 cp .env.example .env
@@ -39,7 +42,7 @@ cp .env.example .env
 
 在 Windows PowerShell 中使用 `Copy-Item .env.example .env`。
 
-1. 在 `.env` 中填写 `PUBLIC_HOSTNAME`、`PUBLIC_BASE_URL` 和证书联系邮箱 `CADDY_EMAIL`。前两项分别使用域名和带 `https://` 的完整地址。
+1. 在 `.env` 中设置宿主机端口 `WEB_PORT`（默认 `8080`）。使用 Telegram 时，按上方说明配置反向代理和 `PUBLIC_BASE_URL`。
 2. 分别生成 `MASTER_ENCRYPTION_KEY` 和 `JWT_SECRET_KEY`。下方命令每次生成一项，请执行两次，分别保存结果。妥善保管主加密密钥，整站恢复时需要使用原密钥。
 3. 首次启动前设置 `ADMIN_INIT_USERNAME` 和 `ADMIN_INIT_PASSWORD`。需要 Telegram 登录时，配置独立的母机器人 `MASTER_BOT_TOKEN`，并在 [BotFather](https://t.me/BotFather) 绑定登录域名。
 
@@ -47,13 +50,13 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-启动平台和 Caddy：
+启动平台：
 
 ```sh
 docker compose up -d --build
 ```
 
-打开配置好的 HTTPS 地址，使用管理员账号登录，在“接入机器人”中添加转发机器人并绑定启用了话题的超级群组。请授予机器人管理话题和删除消息的权限。
+通过 `http://服务器公网IP:8080` 登录控制台。配置好反向代理后，打开 HTTPS 地址，在“接入机器人”中添加转发机器人并绑定启用了话题的超级群组。请授予机器人管理话题和删除消息的权限。
 
 ## 文档
 

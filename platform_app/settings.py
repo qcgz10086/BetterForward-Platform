@@ -3,8 +3,13 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from platform_app.compose_secrets import key_value
+
+
+HTTPS_SETUP = ('Telegram Webhook 需要公网 HTTPS。请自行配置反向代理，将 PUBLIC_BASE_URL '
+               '设为外部 HTTPS 地址（如 https://bot.example.com），然后重建平台容器。')
 
 
 @dataclass(frozen=True)
@@ -26,6 +31,21 @@ class Settings:
     def platform_db_path(self) -> Path:
         return self.data_dir / "platform.db"
 
+    @property
+    def telegram_https_configured(self) -> bool:
+        try:
+            url = urlsplit(self.public_base_url)
+            return (url.scheme == 'https' and bool(url.hostname) and url.username is None
+                    and not (url.path or url.query or url.fragment)
+                    and not any(c.isspace() for c in self.public_base_url)
+                    and url.port in (None, 443, 80, 88, 8443))
+        except ValueError:
+            return False
+
+    @property
+    def telegram_login_token(self) -> str | None:
+        return self.master_bot_token if self.telegram_https_configured else None
+
     def validate_secrets(self):
         if not self.master_encryption_key:
             raise ValueError("MASTER_ENCRYPTION_KEY must be configured")
@@ -36,7 +56,7 @@ class Settings:
 def get_settings() -> Settings:
     """Read settings at call time so tests and app factories can isolate environments."""
     return Settings(
-        public_base_url=os.getenv("PUBLIC_BASE_URL", "http://localhost:8080").rstrip("/"),
+        public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
         master_encryption_key=key_value("MASTER_ENCRYPTION_KEY"),
         jwt_secret_key=key_value("JWT_SECRET_KEY"),
         master_bot_token=os.getenv("MASTER_BOT_TOKEN") or None,

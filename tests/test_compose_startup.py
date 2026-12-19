@@ -2,9 +2,11 @@
 
 import os
 import secrets
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 import pytest
+from telebot import TeleBot
 
 from platform_app.main import create_app
 from platform_app.security import decrypt_bot_token, encrypt_bot_token
@@ -14,12 +16,53 @@ from platform_app.security import decrypt_bot_token, encrypt_bot_token
 def deployment(tmp_path, monkeypatch):
     monkeypatch.setenv('DATA_DIR', str(tmp_path / 'data'))
     monkeypatch.setenv('BF_SECRETS_DIR', str(tmp_path / 'secrets'))
-    monkeypatch.setenv('PUBLIC_HOSTNAME', 'panel.example.org')
     monkeypatch.setenv('PUBLIC_BASE_URL', 'https://panel.example.org')
     monkeypatch.setenv('ADMIN_INIT_USERNAME', 'admin')
     for key in ('MASTER_ENCRYPTION_KEY', 'JWT_SECRET_KEY', 'MASTER_BOT_TOKEN', 'ADMIN_INIT_PASSWORD'):
         monkeypatch.delenv(key, raising=False)
     return tmp_path / 'secrets'
+
+
+@pytest.mark.parametrize('address', ['', 'http://localhost:8080'])
+def test_direct_http_login_works_and_explains_webhook_setup(deployment, monkeypatch, address):
+    monkeypatch.setenv('PUBLIC_BASE_URL', address)
+    monkeypatch.setenv('MASTER_BOT_TOKEN', '123456:TEST_MASTER')
+    monkeypatch.setattr(TeleBot, 'get_me', lambda self: pytest.fail('Telegram contacted before HTTPS setup'))
+    with TestClient(create_app()) as client:
+        password = (deployment / 'initial-admin-password').read_text().strip()
+        login = client.post('/api/auth/login', json={'username': 'admin', 'password': password})
+        client.headers['Authorization'] = 'Bearer ' + login.raise_for_status().json()['access_token']
+        config = client.get('/api/auth/public-config').json()
+        assert config['telegram_https_configured'] is False
+        assert config['tg_login_enabled'] is False
+        response = client.post('/api/bots', json={'token': '900001:TEST_TENANT'})
+        assert response.status_code == 503
+        assert '反向代理' in response.json()['detail'] and 'PUBLIC_BASE_URL' in response.json()['detail']
+        assert client.get('/api/bots').json() == []
+
+
+def test_webhook_registration_waits_for_https_on_restart(deployment, monkeypatch):
+    urls = []
+    monkeypatch.setattr(TeleBot, 'get_me', lambda self: SimpleNamespace(
+        id=900001, username='test_bot', first_name='Test'))
+    monkeypatch.setattr(TeleBot, 'set_webhook', lambda self, **kw: urls.append(kw['url']) or True)
+    with TestClient(create_app()) as client:
+        password = (deployment / 'initial-admin-password').read_text().strip()
+        login = client.post('/api/auth/login', json={'username': 'admin', 'password': password})
+        headers = {'Authorization': 'Bearer ' + login.json()['access_token']}
+        bot = client.post('/api/bots', headers=headers, json={'token': '900001:TEST_TENANT'}).json()
+        webhook = '/webhook/' + bot['bot_uid']
+        assert urls == ['https://panel.example.org' + webhook]
+    monkeypatch.delenv('PUBLIC_BASE_URL')
+    with TestClient(create_app()) as client:
+        existing = client.get('/api/bots/1', headers=headers).json()
+        assert existing['status'] == 'error' and 'PUBLIC_BASE_URL' in existing['status_message']
+        assert len(urls) == 1
+    monkeypatch.setenv('PUBLIC_BASE_URL', 'https://proxy.example.org/')
+    with TestClient(create_app()) as client:
+        assert client.get('/api/auth/public-config').json()['telegram_https_configured'] is True
+        assert client.get('/api/bots/1', headers=headers).json()['status'] == 'pending_group'
+        assert urls == ['https://panel.example.org' + webhook, 'https://proxy.example.org' + webhook]
 
 
 def test_first_boot_and_recreation_preserve_login_and_encrypted_tokens(deployment, caplog):

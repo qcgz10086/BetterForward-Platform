@@ -147,7 +147,7 @@ def _login_or_create_telegram_user(profile: dict, invite_code: str | None):
 
 
 def _verify_tma(init_data: str):
-    token = get_settings().master_bot_token
+    token = get_settings().telegram_login_token
     if not token:
         raise HTTPException(status_code=503, detail="Telegram Mini App login is not configured")
     try:
@@ -157,7 +157,7 @@ def _verify_tma(init_data: str):
 
 
 def _verify_widget(tg_data: dict):
-    token = get_settings().master_bot_token
+    token = get_settings().telegram_login_token
     if not token:
         raise HTTPException(status_code=503, detail="Telegram Login Widget is not configured")
     try:
@@ -168,13 +168,15 @@ def _verify_widget(tg_data: dict):
 
 @router.get("/public-config")
 def public_config():
+    settings = get_settings()
     with connection() as conn:
         mode = get_platform_setting(conn, "registration_mode", "invite_only")
         username = get_platform_setting(conn, "master_bot_username")
     return {
         "registration_mode": mode,
         "master_bot_username": username,
-        "tg_login_enabled": bool(get_settings().master_bot_token),
+        "tg_login_enabled": bool(settings.telegram_login_token),
+        "telegram_https_configured": settings.telegram_https_configured,
     }
 
 

@@ -6,7 +6,7 @@ import type { User, PublicConfig } from '../types'
 
 export const useAuth = defineStore('auth', () => {
   const user = ref<User | null>(null)
-  const config = ref<PublicConfig>({registration_mode: 'closed', master_bot_username: null, tg_login_enabled: false})
+  const config = ref<PublicConfig>({registration_mode: 'closed', master_bot_username: null, tg_login_enabled: false, telegram_https_configured: false})
   const inviteRequired = ref(false)
   const error = ref('')
   function accept(result: {access_token: string; user: User}) {
