@@ -1,0 +1,33 @@
+services:
+  betterforward-platform:
+    build: .
+    container_name: betterforward-platform
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      HOST: 0.0.0.0
+      PORT: 8080
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "8080"
+  caddy:
+    image: caddy:2-alpine
+    container_name: betterforward-caddy
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in .env}
+      CADDY_EMAIL: ${CADDY_EMAIL:?Set CADDY_EMAIL in .env}
+    depends_on:
+      - betterforward-platform
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

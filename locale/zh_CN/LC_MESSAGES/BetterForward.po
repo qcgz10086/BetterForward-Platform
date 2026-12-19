@@ -1,0 +1,1765 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: BetterForward\n"
+"POT-Creation-Date: 2026-05-16 10:45+0800\n"
+"PO-Revision-Date: 2026-06-09 20:49+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Poedit 3.9\n"
+"X-Poedit-Basepath: ../../..\n"
+"X-Poedit-KeywordsList: _\n"
+"X-Poedit-SearchPath-0: main.py\n"
+"X-Poedit-SearchPath-1: src\n"
+
+#: main.py:11
+msgid "Token or group ID is empty"
+msgstr "Token或群组ID为空"
+
+#: main.py:16
+msgid "Exiting..."
+msgstr "退出中……"
+
+#: src/bot.py:34
+msgid "Starting BetterForward..."
+msgstr "正在启动BetterForward……"
+
+#: src/bot.py:102
+#, python-brace-format
+msgid "Message queue initialized with {} workers"
+msgstr "消息队列已初始化，包含 {} 个工作线程"
+
+#: src/bot.py:146 src/bot.py:154
+msgid "Delete a message"
+msgstr "删除消息"
+
+#: src/bot.py:147 src/bot.py:151
+msgid "Show help"
+msgstr "显示帮助菜单"
+
+#: src/bot.py:152
+msgid "Ban a user"
+msgstr "封禁用户"
+
+#: src/bot.py:153
+msgid "Unban a user"
+msgstr "解封用户"
+
+#: src/bot.py:155
+msgid "Terminate a thread"
+msgstr "删除一个会话"
+
+#: src/bot.py:156
+msgid "Set verified status"
+msgstr "设置人机验证状态"
+
+#: src/bot.py:157
+msgid "Set or clear topic note"
+msgstr "设置或清空该话题备注"
+
+#: src/bot.py:158
+msgid "Show topic note"
+msgstr "查看该话题备注"
+
+#: src/bot.py:182 src/bot.py:183
+msgid "Topic function is not enabled in this group"
+msgstr "话题功能在群组中未启用"
+
+#: src/bot.py:187
+msgid "Manage Topics"
+msgstr "管理话题"
+
+#: src/bot.py:188
+msgid "Delete Messages"
+msgstr "删除消息"
+
+#: src/bot.py:193 src/bot.py:194
+#, python-brace-format
+msgid "Bot doesn't have {} permission"
+msgstr "Bot缺少{}权限"
+
+#: src/bot.py:199
+msgid "Bot started successfully"
+msgstr "Bot启动成功"
+
+#: src/bot.py:217
+#, python-brace-format
+msgid "Spam topic loaded: {}"
+msgstr "垃圾消息话题已加载：{}"
+
+#: src/bot.py:219
+#, python-brace-format
+msgid "Invalid spam topic ID in database: {}"
+msgstr "数据库中的垃圾消息话题ID无效：{}"
+
+#: src/bot.py:226
+msgid "Creating spam topic..."
+msgstr "正在创建垃圾消息话题……"
+
+#: src/bot.py:235
+#, python-brace-format
+msgid "Spam topic created with ID: {}"
+msgstr "垃圾消息话题已创建，ID：{}"
+
+#: src/bot.py:240
+msgid ""
+"This topic is used to collect spam messages detected by keywords.\n"
+"Messages here are automatically forwarded from users who sent spam content."
+msgstr ""
+"此话题用于收集通过关键词检测到的垃圾消息。\n"
+"这里的消息都是从发送垃圾内容的用户自动转发而来。"
+
+#: src/bot.py:247
+#, python-brace-format
+msgid "Failed to create spam topic: {}"
+msgstr "创建垃圾消息话题失败：{}"
+
+#: src/bot.py:261 src/handlers/admin_handler.py:1246
+#, python-brace-format
+msgid "Failed to reset spam topic: {}"
+msgstr "重置垃圾话题失败：{}"
+
+#: src/bot.py:274
+msgid "Stopping bot..."
+msgstr "正在关闭机器人……"
+
+#: src/bot.py:277
+msgid "Bot stopped"
+msgstr "机器人已停止"
+
+#: src/database.py:63
+#, python-brace-format
+msgid "Upgrading database to version {}"
+msgstr "升级到数据库版本{}"
+
+#: src/database.py:74
+msgid "Failed to upgrade database"
+msgstr "升级数据库失败"
+
+#: src/handlers/admin_handler.py:54 src/handlers/admin_handler.py:96
+msgid "Auto Reply"
+msgstr "自动回复"
+
+#: src/handlers/admin_handler.py:56 src/handlers/admin_handler.py:491
+msgid "Default Message"
+msgstr "默认消息"
+
+#: src/handlers/admin_handler.py:58
+msgid "Banned Users"
+msgstr "用户封禁"
+
+#: src/handlers/admin_handler.py:60
+msgid "Spam Keywords"
+msgstr "垃圾关键词"
+
+#: src/handlers/admin_handler.py:62
+msgid "Blocked User Reply"
+msgstr "拉黑用户回复"
+
+#: src/handlers/admin_handler.py:64 src/handlers/admin_handler.py:550
+msgid "Captcha Settings"
+msgstr "验证码设置"
+
+#: src/handlers/admin_handler.py:66 src/handlers/admin_handler.py:602
+msgid "TGuard API Settings"
+msgstr "TGuard API设置"
+
+#: src/handlers/admin_handler.py:68
+msgid "Time Zone Settings"
+msgstr "时区设置"
+
+#: src/handlers/admin_handler.py:70
+msgid "Broadcast Message"
+msgstr "消息公告"
+
+#: src/handlers/admin_handler.py:72
+msgid "Show Host IP Info"
+msgstr "查询部署机器IP信息"
+
+#: src/handlers/admin_handler.py:86
+msgid "Show Version"
+msgstr "查看版本"
+
+#: src/handlers/admin_handler.py:80 src/handlers/admin_handler.py:83
+msgid "Menu"
+msgstr "菜单"
+
+#: src/handlers/admin_handler.py:90
+msgid "Add Auto Reply"
+msgstr "添加自动回复"
+
+#: src/handlers/admin_handler.py:92
+msgid "Manage Existing Auto Reply"
+msgstr "管理自动回复"
+
+#: src/handlers/admin_handler.py:94 src/handlers/admin_handler.py:144
+#: src/handlers/admin_handler.py:261 src/handlers/admin_handler.py:281
+#: src/handlers/admin_handler.py:340 src/handlers/admin_handler.py:359
+#: src/handlers/admin_handler.py:387 src/handlers/admin_handler.py:450
+#: src/handlers/admin_handler.py:462 src/handlers/admin_handler.py:488
+#: src/handlers/admin_handler.py:516 src/handlers/admin_handler.py:525
+#: src/handlers/admin_handler.py:548 src/handlers/admin_handler.py:563
+#: src/handlers/admin_handler.py:574 src/handlers/admin_handler.py:599
+#: src/handlers/admin_handler.py:642 src/handlers/admin_handler.py:677
+#: src/handlers/admin_handler.py:721 src/handlers/admin_handler.py:761
+#: src/handlers/admin_handler.py:870 src/handlers/admin_handler.py:917
+#: src/handlers/admin_handler.py:927 src/handlers/admin_handler.py:934
+#: src/handlers/admin_handler.py:966 src/handlers/admin_handler.py:1015
+#: src/handlers/admin_handler.py:1028 src/handlers/admin_handler.py:1042
+#: src/handlers/admin_handler.py:1053 src/handlers/admin_handler.py:1061
+#: src/handlers/admin_handler.py:1103 src/handlers/admin_handler.py:1124
+#: src/handlers/admin_handler.py:1166 src/handlers/admin_handler.py:1184
+#: src/handlers/admin_handler.py:1228 src/handlers/admin_handler.py:1236
+#: src/handlers/admin_handler.py:1244 src/handlers/callback_handler.py:67
+#: src/handlers/command_handler.py:159
+msgid "Back"
+msgstr "返回"
+
+#: src/handlers/admin_handler.py:106
+msgid ""
+"Let's set up an automatic response.\n"
+"Send /cancel to cancel this operation.\n"
+"\n"
+"Please send the keywords or regular expression that should trigger this response."
+msgstr ""
+"开始设置自动回复\n"
+"发送 /cancel 来取消此操作\n"
+"\n"
+"请输入触发关键词或正则表达式"
+
+#: src/handlers/admin_handler.py:116 src/handlers/admin_handler.py:136
+#: src/handlers/admin_handler.py:164 src/handlers/admin_handler.py:511
+#: src/handlers/admin_handler.py:626 src/handlers/admin_handler.py:662
+#: src/handlers/admin_handler.py:699 src/handlers/admin_handler.py:775
+#: src/handlers/admin_handler.py:907 src/handlers/admin_handler.py:1150
+#: src/handlers/callback_handler.py:144
+msgid "Operation cancelled"
+msgstr "操作已取消"
+
+#: src/handlers/admin_handler.py:119 src/handlers/admin_handler.py:508
+#: src/handlers/admin_handler.py:629 src/handlers/admin_handler.py:665
+#: src/handlers/admin_handler.py:911 src/handlers/admin_handler.py:1154
+msgid "Invalid input"
+msgstr "无效的输入"
+
+#: src/handlers/admin_handler.py:147
+msgid "Invalid regular expression"
+msgstr "正则表达式不合法"
+
+#: src/handlers/admin_handler.py:154
+msgid ""
+"Please send the response content. It can be text, stickers, photos and so "
+"on."
+msgstr "请发送自动回复的内容。可以是文本，贴纸，图片等类型。"
+
+#: src/handlers/admin_handler.py:168 src/handlers/admin_handler.py:822
+msgid "The operation has timed out. Please initiate the process again."
+msgstr "操作已超时，请重新开始。"
+
+#: src/handlers/admin_handler.py:190 src/handlers/admin_handler.py:790
+#: src/handlers/message_handler.py:313 src/handlers/message_handler.py:490
+#: src/handlers/message_handler.py:491
+msgid "Unsupported message type"
+msgstr "不支持的消息种类"
+
+#: src/handlers/admin_handler.py:195
+msgid "Yes"
+msgstr "是"
+
+#: src/handlers/admin_handler.py:198
+msgid "No"
+msgstr "否"
+
+#: src/handlers/admin_handler.py:202
+msgid "Do you want to set a start and end time for this auto response?"
+msgstr "是否为这条自动回复设置生效时间？"
+
+#: src/handlers/admin_handler.py:214 src/handlers/admin_handler.py:230
+msgid "Please enter the start time in HH:MM format (24-hour clock):"
+msgstr "请输入生效时间，格式为HH:MM（24小时制）"
+
+#: src/handlers/admin_handler.py:225 src/handlers/admin_handler.py:244
+msgid "Please enter the end time in HH:MM format (24-hour clock):"
+msgstr "请输入结束时间，格式为HH:MM（24小时制）"
+
+#: src/handlers/admin_handler.py:229 src/handlers/admin_handler.py:243
+msgid "Invalid time format."
+msgstr "无效的时间格式"
+
+#: src/handlers/admin_handler.py:265 src/handlers/callback_handler.py:86
+#: src/handlers/callback_handler.py:92 src/handlers/callback_handler.py:100
+#: src/handlers/callback_handler.py:106 src/handlers/callback_handler.py:149
+#: src/handlers/callback_handler.py:167 src/handlers/callback_handler.py:173
+#: src/handlers/callback_handler.py:181
+msgid "Invalid action"
+msgstr "无效的操作"
+
+#: src/handlers/admin_handler.py:271
+msgid "Auto reply added"
+msgstr "自动回复已添加"
+
+#: src/handlers/admin_handler.py:284
+msgid "Auto Reply List:"
+msgstr "自动回复列表："
+
+#: src/handlers/admin_handler.py:285 src/handlers/admin_handler.py:391
+#: src/handlers/admin_handler.py:970
+#, python-brace-format
+msgid "Total: {}"
+msgstr "总计：{}"
+
+#: src/handlers/admin_handler.py:286 src/handlers/admin_handler.py:392
+#: src/handlers/admin_handler.py:971
+#, python-brace-format
+msgid "Page: {}"
+msgstr "页数：{}"
+
+#: src/handlers/admin_handler.py:292 src/handlers/admin_handler.py:343
+#, python-brace-format
+msgid "Trigger: {}"
+msgstr "触发器：{}"
+
+#: src/handlers/admin_handler.py:293 src/handlers/admin_handler.py:344
+#, python-brace-format
+msgid "Response: {}"
+msgstr "回复：{}"
+
+#: src/handlers/admin_handler.py:295 src/handlers/admin_handler.py:346
+#, python-brace-format
+msgid "Is regex: {}"
+msgstr "是否为正则表达式：{}"
+
+#: src/handlers/admin_handler.py:296 src/handlers/admin_handler.py:347
+msgid "Active time: "
+msgstr "生效时间："
+
+#: src/handlers/admin_handler.py:300 src/handlers/admin_handler.py:351
+#: src/handlers/admin_handler.py:1107 src/handlers/admin_handler.py:1127
+msgid "Disabled"
+msgstr "已禁用"
+
+#: src/handlers/admin_handler.py:311 src/handlers/admin_handler.py:318
+#: src/handlers/admin_handler.py:418 src/handlers/admin_handler.py:423
+#: src/handlers/admin_handler.py:991 src/handlers/admin_handler.py:998
+msgid "Previous Page"
+msgstr "上一页"
+
+#: src/handlers/admin_handler.py:314 src/handlers/admin_handler.py:322
+#: src/handlers/admin_handler.py:420 src/handlers/admin_handler.py:427
+#: src/handlers/admin_handler.py:994 src/handlers/admin_handler.py:1002
+msgid "Next Page"
+msgstr "下一页"
+
+#: src/handlers/admin_handler.py:333
+msgid "Auto reply not found"
+msgstr "未找到该自动回复"
+
+#: src/handlers/admin_handler.py:337 src/handlers/admin_handler.py:1025
+msgid "Delete"
+msgstr "删除"
+
+#: src/handlers/admin_handler.py:361
+msgid "Auto reply deleted"
+msgstr "已删除自动回复"
+
+#: src/handlers/admin_handler.py:390
+msgid "Banned User List:"
+msgstr "封禁用户列表："
+
+#: src/handlers/admin_handler.py:395
+msgid "No banned users"
+msgstr "没有被封禁的用户"
+
+#: src/handlers/admin_handler.py:405 src/handlers/admin_handler.py:470
+msgid "Name"
+msgstr "姓名"
+
+#: src/handlers/admin_handler.py:407 src/handlers/admin_handler.py:472
+#: src/utils/permissions.py
+msgid "Username"
+msgstr "用户名"
+
+#: src/handlers/admin_handler.py:409 src/handlers/admin_handler.py:473
+msgid "Blocked at"
+msgstr "封禁时间"
+
+#: src/handlers/admin_handler.py:452 src/handlers/command_handler.py:85
+#: src/handlers/command_handler.py:141 src/handlers/command_handler.py:298
+#: src/handlers/command_handler.py:378 src/handlers/command_handler.py:399
+msgid "User not found"
+msgstr "未找到该用户"
+
+#: src/handlers/admin_handler.py:459
+msgid "Unban"
+msgstr "解封"
+
+#: src/handlers/admin_handler.py:466
+msgid "Blocked User Details"
+msgstr "封禁用户详情"
+
+#: src/handlers/admin_handler.py:484
+msgid "Edit Message"
+msgstr "编辑消息"
+
+#: src/handlers/admin_handler.py:486
+msgid "Set to Default"
+msgstr "设为默认值"
+
+#: src/handlers/admin_handler.py:492
+msgid "The default message is an auto-reply to the commands /help and /start"
+msgstr "\"默认消息\"是用户执行/help和/start时的自动回复"
+
+#: src/handlers/admin_handler.py:500
+msgid ""
+"Let's set up the default message.\n"
+"Send /cancel to cancel this operation.\n"
+"\n"
+"Please send me the response."
+msgstr ""
+"开始设置默认消息\n"
+"发送 /cancel 来取消此操作\n"
+"\n"
+"请输入消息的内容"
+
+#: src/handlers/admin_handler.py:518
+msgid "Default message has been updated."
+msgstr "默认消息已被更新"
+
+#: src/handlers/admin_handler.py:527
+msgid "Default message has been restored."
+msgstr "默认消息已被设为初始值"
+
+#: src/handlers/admin_handler.py:534
+msgid "Disable Captcha"
+msgstr "禁用验证码"
+
+#: src/handlers/admin_handler.py:535
+msgid "Math Captcha"
+msgstr "数学验证码"
+
+#: src/handlers/admin_handler.py:536
+msgid "Button Captcha"
+msgstr "按钮验证码"
+
+#: src/handlers/admin_handler.py:537
+msgid "TGuard Captcha"
+msgstr "TGuard验证"
+
+#: src/handlers/admin_handler.py:544
+msgid "(Selected) "
+msgstr "(已选择) "
+
+#: src/handlers/admin_handler.py:566
+msgid ""
+"TGuard Captcha requires API URL and API Key to be configured.\n"
+"Please configure them in TGuard API Settings first."
+msgstr ""
+"TGuard验证需要配置API地址和API密钥。\n"
+"请先在TGuard API设置中完成配置。"
+
+#: src/handlers/admin_handler.py:576
+msgid "Captcha settings updated"
+msgstr "验证码设置已更新"
+
+#: src/handlers/admin_handler.py:585 src/handlers/admin_handler.py:586
+#: src/handlers/admin_handler.py:589 src/handlers/admin_handler.py:878
+#: src/handlers/message_handler.py:340
+msgid "Not set"
+msgstr "未设置"
+
+#: src/handlers/admin_handler.py:595
+msgid "Set API URL"
+msgstr "设置API地址"
+
+#: src/handlers/admin_handler.py:597
+msgid "Set API Key"
+msgstr "设置API密钥"
+
+#: src/handlers/admin_handler.py:603
+#, python-brace-format
+msgid "API URL: {}"
+msgstr "API地址：{}"
+
+#: src/handlers/admin_handler.py:604
+#, python-brace-format
+msgid "API Key: {}"
+msgstr "API密钥：{}"
+
+#: src/handlers/admin_handler.py:616
+msgid ""
+"Please send the TGuard API URL (e.g., https://example.com).\n"
+"Send /cancel to cancel this operation."
+msgstr ""
+"请发送TGuard API地址（例如：https://example.com）。\n"
+"发送 /cancel 取消此操作。"
+
+#: src/handlers/admin_handler.py:635
+msgid ""
+"Invalid URL format. Please enter a valid URL starting with http:// or "
+"https://"
+msgstr "无效的URL格式。请输入以 http:// 或 https:// 开头的有效URL。"
+
+#: src/handlers/admin_handler.py:644
+#, python-brace-format
+msgid "TGuard API URL updated: {}"
+msgstr "TGuard API地址已更新：{}"
+
+#: src/handlers/admin_handler.py:652
+msgid ""
+"Please send the TGuard API Key.\n"
+"Send /cancel to cancel this operation."
+msgstr ""
+"请发送TGuard API密钥。\n"
+"发送 /cancel 取消此操作。"
+
+#: src/handlers/admin_handler.py:670
+msgid "API key cannot be empty"
+msgstr "API密钥不能为空"
+
+#: src/handlers/admin_handler.py:679
+msgid "TGuard API Key updated successfully."
+msgstr "TGuard API密钥已成功更新。"
+
+#: src/handlers/admin_handler.py:689
+#, python-brace-format
+msgid ""
+"Current time zone: {}.\n"
+"Please enter the new time zone (e.g., Europe/London):\n"
+"\n"
+"Send /cancel to cancel this operation."
+msgstr ""
+"当前时区：{}\n"
+"请输入新的时区（例如 Asia/Shanghai）：\n"
+"\n"
+"输入 /cancel 取消操作"
+
+#: src/handlers/admin_handler.py:704
+msgid "Invalid time zone. Please try again:"
+msgstr "无效的时区，请重新输入："
+
+#: src/handlers/admin_handler.py:723
+#, python-brace-format
+msgid "Time zone updated to {}"
+msgstr "时区已调整为{}"
+
+#: src/handlers/admin_handler.py:732
+msgid ""
+"Please send the content you want to broadcast.\n"
+"Send /cancel to cancel this operation."
+msgstr ""
+"请发送你要广播的内容\n"
+"发送 /cancel 取消操作"
+
+#: src/handlers/admin_handler.py:749 src/handlers/admin_handler.py:750
+#: src/handlers/admin_handler.py:751 src/utils/permissions.py
+msgid "Unknown"
+msgstr "未知"
+
+#: src/handlers/admin_handler.py:754 src/handlers/admin_handler.py:758
+msgid "Failed to retrieve IP information"
+msgstr "获取IP信息失败"
+
+#: src/handlers/admin_handler.py:763
+msgid "Host IP Information"
+msgstr "部署机器IP信息"
+
+#: src/handlers/admin_handler.py:977
+msgid "Version Information"
+msgstr "版本信息"
+
+#: src/handlers/admin_handler.py:970
+#, python-brace-format
+msgid "Version: {}"
+msgstr "版本：{}"
+
+#: src/handlers/admin_handler.py:764
+#, python-brace-format
+msgid "IP Address: {}"
+msgstr "IP地址：{}"
+
+#: src/handlers/admin_handler.py:765
+#, python-brace-format
+msgid "Country: {}"
+msgstr "国家/地区：{}"
+
+#: src/handlers/admin_handler.py:766
+#, python-brace-format
+msgid "City: {}"
+msgstr "城市：{}"
+
+#: src/handlers/admin_handler.py:799 src/handlers/command_handler.py:228
+msgid "Confirm"
+msgstr "确认"
+
+#: src/handlers/admin_handler.py:801 src/handlers/admin_handler.py:1204
+#: src/handlers/command_handler.py:235
+msgid "Cancel"
+msgstr "取消"
+
+#: src/handlers/admin_handler.py:844 src/handlers/admin_handler.py:845
+#, python-brace-format
+msgid "Failed to send message to user {}"
+msgstr "向用户{}发送广播失败"
+
+#: src/handlers/admin_handler.py:847
+msgid "Broadcast message sent successfully."
+msgstr "消息广播成功"
+
+#: src/handlers/admin_handler.py:860
+msgid "Spam keywords management is not available"
+msgstr "垃圾关键词管理功能不可用"
+
+#: src/handlers/admin_handler.py:864
+msgid "Add Keyword"
+msgstr "添加关键词"
+
+#: src/handlers/admin_handler.py:866
+msgid "View Keywords"
+msgstr "查看关键词"
+
+#: src/handlers/admin_handler.py:868
+msgid "Reset Spam Topic"
+msgstr "重置垃圾消息会话"
+
+#: src/handlers/admin_handler.py:876
+msgid "Spam Keywords Management"
+msgstr "垃圾关键词管理"
+
+#: src/handlers/admin_handler.py:877
+#, python-brace-format
+msgid "Total keywords: {}"
+msgstr "关键词总数：{}"
+
+#: src/handlers/admin_handler.py:878
+#, python-brace-format
+msgid "Spam Topic ID: {}"
+msgstr "垃圾消息会话已加载：{}"
+
+#: src/handlers/admin_handler.py:879
+msgid ""
+"Messages containing these keywords will be forwarded to the spam topic "
+"silently."
+msgstr "包含这些关键词的消息将被静默转发到垃圾消息会话。"
+
+#: src/handlers/admin_handler.py:892
+msgid ""
+"Please send the keyword you want to add to the spam filter.\n"
+"Send /cancel to cancel this operation."
+msgstr ""
+"请发送你要添加到垃圾过滤器的关键词。\n"
+"发送 /cancel 取消操作。"
+
+#: src/handlers/admin_handler.py:919
+msgid "Keyword cannot be empty"
+msgstr "关键词不能为空"
+
+#: src/handlers/admin_handler.py:930
+#, python-brace-format
+msgid "Keyword added: {}"
+msgstr "关键词已添加：{}"
+
+#: src/handlers/admin_handler.py:937
+msgid "Keyword already exists or is invalid"
+msgstr "关键词已存在或无效"
+
+#: src/handlers/admin_handler.py:944
+#, python-brace-format
+msgid "Failed to add keyword: {}"
+msgstr "添加关键词失败：{}"
+
+#: src/handlers/admin_handler.py:969
+msgid "Spam Keywords List:"
+msgstr "垃圾关键词列表："
+
+#: src/handlers/admin_handler.py:974
+msgid "No keywords found"
+msgstr "未找到关键词"
+
+#: src/handlers/admin_handler.py:1017 src/handlers/admin_handler.py:1044
+msgid "Keyword not found or expired"
+msgstr "关键词未找到或已过期"
+
+#: src/handlers/admin_handler.py:1031
+#, python-brace-format
+msgid "Keyword: {}"
+msgstr "关键词：{}"
+
+#: src/handlers/admin_handler.py:1032
+msgid "Select an action:"
+msgstr "选择一个操作："
+
+#: src/handlers/admin_handler.py:1055
+#, python-brace-format
+msgid "Keyword deleted: {}"
+msgstr "关键词已删除：{}"
+
+#: src/handlers/admin_handler.py:1063
+msgid "Failed to delete keyword"
+msgstr "删除关键词失败"
+
+#: src/handlers/admin_handler.py:1082
+msgid "Disable Auto Reply"
+msgstr "关闭自动回复"
+
+#: src/handlers/admin_handler.py:1087
+msgid "Enable Auto Reply"
+msgstr "开启自动回复"
+
+#: src/handlers/admin_handler.py:1093
+msgid "Edit Reply Message"
+msgstr "编辑回复消息"
+
+#: src/handlers/admin_handler.py:1099
+msgid "Clear Reply Message"
+msgstr "清空回复消息"
+
+#: src/handlers/admin_handler.py:1106
+msgid "Blocked User Auto Reply Settings"
+msgstr "拉黑用户自动回复设置"
+
+#: src/handlers/admin_handler.py:1107
+#, python-brace-format
+msgid "Status: {}"
+msgstr "状态：{}"
+
+#: src/handlers/admin_handler.py:1107 src/handlers/admin_handler.py:1127
+msgid "Enabled"
+msgstr "已启用"
+
+#: src/handlers/admin_handler.py:1108
+#, python-brace-format
+msgid "Current message: {}"
+msgstr "当前消息：{}"
+
+#: src/handlers/admin_handler.py:1109
+msgid "Not set (no reply will be sent)"
+msgstr "未设置（不会发送回复）"
+
+#: src/handlers/admin_handler.py:1111
+msgid ""
+"When enabled, blocked users will receive this message when they try to send "
+"messages."
+msgstr "启用后，被拉黑的用户发送消息时将收到此回复。"
+
+#: src/handlers/admin_handler.py:1128
+#, python-brace-format
+msgid "Blocked user auto-reply has been {}."
+msgstr "拉黑用户自动回复{}。"
+
+#: src/handlers/admin_handler.py:1135
+msgid ""
+"Please send the message to reply to blocked users.\n"
+"Send /cancel to cancel this operation.\n"
+"\n"
+"Note: You can send an empty message to disable auto-reply."
+msgstr ""
+"请发送要回复给被拉黑用户的消息。\n"
+"发送 /cancel 取消操作。\n"
+"\n"
+"注意：发送空消息可以禁用自动回复。"
+
+#: src/handlers/admin_handler.py:1171
+#, python-brace-format
+msgid "Blocked user reply message updated: {}"
+msgstr "拉黑用户回复消息已更新：{}"
+
+#: src/handlers/admin_handler.py:1175
+msgid "Blocked user reply message cleared. No auto-reply will be sent."
+msgstr "拉黑用户回复消息已清空。不会发送自动回复。"
+
+#: src/handlers/admin_handler.py:1186
+msgid "Blocked user reply message cleared."
+msgstr "拉黑用户回复消息已清空。"
+
+#: src/handlers/admin_handler.py:1194 src/handlers/admin_handler.py:1217
+msgid "Bot instance not available"
+msgstr "Bot实例不可用"
+
+#: src/handlers/admin_handler.py:1200
+msgid "Confirm Reset"
+msgstr "确认重置"
+
+#: src/handlers/admin_handler.py:1209
+msgid ""
+"Are you sure you want to reset the spam topic?\n"
+"This will create a new spam topic. The old topic will not be deleted."
+msgstr ""
+"确定要重置垃圾话题吗？\n"
+"这将创建一个新的垃圾话题。旧话题不会被删除。"
+
+#: src/handlers/admin_handler.py:1221
+msgid "Resetting spam topic..."
+msgstr "正在重置垃圾话题……"
+
+#: src/handlers/admin_handler.py:1231
+#, python-brace-format
+msgid ""
+"Spam topic reset successfully.\n"
+"New Topic ID: {}"
+msgstr ""
+"垃圾话题重置成功。\n"
+"新话题ID：{}"
+
+#: src/handlers/admin_handler.py:1238
+msgid "Failed to reset spam topic"
+msgstr "重置垃圾话题失败"
+
+#: src/handlers/callback_handler.py:26
+msgid "Invalid callback data received"
+msgstr "接收到无效的callback"
+
+#: src/handlers/callback_handler.py:33
+msgid "Invalid JSON data received"
+msgstr "接收到无效的JSON数据"
+
+#: src/handlers/callback_handler.py:58 src/handlers/message_handler.py:234
+msgid "Verification successful, you can now send messages"
+msgstr "验证成功，现在你可以发送消息了"
+
+#: src/handlers/callback_handler.py:62
+msgid "Invalid user ID"
+msgstr "无效的用户ID"
+
+#: src/handlers/callback_handler.py:132
+msgid "Broadcast cancelled"
+msgstr "消息广播已取消"
+
+#: src/handlers/callback_handler.py:141 src/handlers/callback_handler.py:142
+msgid "Failed to terminate the thread"
+msgstr "无法删除该会话"
+
+#: src/handlers/callback_handler.py:154
+msgid "Thread deleted"
+msgstr "话题已删除"
+
+#: src/handlers/callback_handler.py:156
+#, python-brace-format
+msgid "Failed to delete thread: {}"
+msgstr "删除话题失败：{}"
+
+#: src/handlers/callback_handler.py:157
+msgid "Failed to delete thread"
+msgstr "删除话题失败"
+
+#: src/handlers/callback_handler.py:195
+msgid "Invalid action received"
+msgstr "接收到无效的操作"
+
+#: src/handlers/command_handler.py:50
+msgid ""
+"I'm a bot that forwards messages, so please just tell me what you want to "
+"say."
+msgstr "我是消息转发Bot，请告诉我你想说的话"
+
+#: src/handlers/command_handler.py:60
+msgid "This command is not available in the main chat."
+msgstr "无法在主会话里使用该指令"
+
+#: src/handlers/command_handler.py:63 src/handlers/command_handler.py:105
+#: src/handlers/command_handler.py:242
+msgid "This command is only available to admin users."
+msgstr "只有管理员可以使用该指令"
+
+#: src/handlers/command_handler.py:92
+msgid "Delete This Thread"
+msgstr "删除该会话"
+
+#: src/handlers/command_handler.py:96
+msgid "User banned"
+msgstr "用户已被封禁"
+
+#: src/utils/helpers.py
+msgid "You have been banned."
+msgstr "你已被封禁。"
+
+#: src/handlers/command_handler.py:128 src/handlers/command_handler.py:162
+#: src/handlers/command_handler.py:165
+msgid "User unbanned"
+msgstr "用户已解封"
+
+#: src/handlers/command_handler.py:206
+msgid "Terminating thread"
+msgstr "删除会话"
+
+#: src/handlers/command_handler.py:224
+msgid "Cannot terminate main thread"
+msgstr "无法删除默认会话"
+
+#: src/handlers/command_handler.py:239
+msgid "Are you sure you want to terminate this thread?"
+msgstr "请确认是否要删除该会话？"
+
+#: src/handlers/command_handler.py:249
+msgid "Please reply to the message you want to delete"
+msgstr "请回复你需要删除的消息"
+
+#: src/handlers/command_handler.py:268 src/handlers/message_handler.py:405
+msgid "[Alert]"
+msgstr "[提示]"
+
+#: src/handlers/command_handler.py:268
+msgid "Message deleted by user"
+msgstr "该消息已被用户删除"
+
+#: src/handlers/command_handler.py:287
+msgid ""
+"Invalid command format.\n"
+"Use /verify <true/false>"
+msgstr ""
+"无效的指令格式\n"
+"请使用 /verify <true/false>"
+
+#: src/handlers/command_handler.py:304
+msgid "User verified successfully."
+msgstr "设置用户验证成功"
+
+#: src/handlers/command_handler.py:308
+msgid "User verification removed."
+msgstr "已移除用户的验证"
+
+#: src/handlers/command_handler.py:348
+msgid "This command can only be used in the forwarding group."
+msgstr "此命令仅可在转发目标群内使用。"
+
+#: src/handlers/command_handler.py:351
+msgid "Use this command inside a user topic."
+msgstr "请在用户话题内使用此命令。"
+
+#: src/handlers/command_handler.py:353
+msgid "Cannot use this command in the main thread"
+msgstr "无法在主话题（General）中使用此命令"
+
+#: src/handlers/command_handler.py:363
+msgid "Only administrators can set or clear topic notes."
+msgstr "仅管理员可以设置或清空话题备注。"
+
+#: src/handlers/command_handler.py:383
+msgid "Note cleared."
+msgstr "备注已清空。"
+
+#: src/handlers/command_handler.py:385
+msgid "Note saved."
+msgstr "备注已保存。"
+
+#: src/handlers/command_handler.py:403
+msgid "No note set for this topic."
+msgstr "该话题尚未设置备注。"
+
+#: src/handlers/command_handler.py:407
+msgid "(truncated)"
+msgstr "（已截断）"
+
+#: src/handlers/command_handler.py:424
+msgid "Edited at"
+msgstr "编辑于"
+
+#: src/handlers/message_handler.py:64
+#, python-brace-format
+msgid "Received message from {}, content: {}, type: {}"
+msgstr "收到来自{}的消息，内容：{}，类型：{}"
+
+#: src/handlers/message_handler.py:70
+#, python-brace-format
+msgid "Message from user {} blocked by captcha ({:.2f}ms)"
+msgstr "用户{}的消息被验证码拦截 ({:.2f}毫秒)"
+
+#: src/handlers/message_handler.py:87
+#, python-brace-format
+msgid "Message from blocked user {} rejected ({:.2f}ms)"
+msgstr "已拉黑用户{}的消息被拒绝 ({:.2f}毫秒)"
+
+#: src/handlers/message_handler.py:96
+#, python-brace-format
+msgid "Sent auto-reply to blocked user {}"
+msgstr "已向被拉黑用户{}发送自动回复"
+
+#: src/handlers/message_handler.py:98
+#, python-brace-format
+msgid "Failed to send auto-reply to blocked user {}: {}"
+msgstr "向被拉黑用户{}发送自动回复失败：{}"
+
+#: src/handlers/message_handler.py:116
+msgid "Spam topic not configured, using main topic"
+msgstr "垃圾消息话题未配置，使用主话题"
+
+#: src/handlers/message_handler.py:124 src/handlers/message_handler.py:159
+msgid "[Spam Detected]"
+msgstr "[检测到垃圾消息]"
+
+#: src/handlers/message_handler.py:125 src/handlers/message_handler.py:160
+#: src/handlers/message_handler.py:182
+msgid "User ID"
+msgstr "用户ID"
+
+#: src/handlers/message_handler.py:129 src/handlers/message_handler.py:163
+msgid "Detector"
+msgstr "检测器"
+
+#: src/handlers/message_handler.py:131 src/handlers/message_handler.py:165
+msgid "Method"
+msgstr "方法"
+
+#: src/handlers/message_handler.py:133 src/handlers/message_handler.py:167
+msgid "Matched"
+msgstr "匹配内容"
+
+#: src/handlers/message_handler.py:135
+msgid "Confidence"
+msgstr "置信度"
+
+#: src/handlers/message_handler.py:147
+msgid "Spam topic not found, attempting to recreate..."
+msgstr "垃圾话题未找到，尝试重新创建……"
+
+#: src/handlers/message_handler.py:152
+msgid "Spam topic recreated, retrying message forward..."
+msgstr "垃圾话题已重新创建，重试转发消息……"
+
+#: src/handlers/message_handler.py:178
+#, python-brace-format
+msgid "Failed to recreate spam topic and forward message: {}"
+msgstr "重新创建垃圾话题并转发消息失败：{}"
+
+#: src/handlers/message_handler.py:182
+msgid "[Spam - Topic Error]"
+msgstr "[垃圾消息 - 话题错误]"
+
+#: src/handlers/message_handler.py:187
+msgid "Cannot recreate spam topic: bot instance not available"
+msgstr "无法重新创建垃圾话题：bot实例不可用"
+
+#: src/handlers/message_handler.py:189
+#, python-brace-format
+msgid "Failed to forward spam message: {}"
+msgstr "转发垃圾消息失败：{}"
+
+#: src/handlers/message_handler.py:193
+#, python-brace-format
+msgid "Spam message from user {} processed in {:.2f}ms (matched: {})"
+msgstr "用户{}的垃圾消息处理完成，耗时 {:.2f}毫秒 (匹配：{})"
+
+#: src/handlers/message_handler.py:213
+msgid "[Auto Response]"
+msgstr "[自动回复]"
+
+#: src/handlers/message_handler.py:218
+#, python-brace-format
+msgid "Message from user {} processed in {:.2f}ms"
+msgstr "用户{}的消息处理完成，耗时 {:.2f}毫秒"
+
+#: src/handlers/message_handler.py:229
+#, python-brace-format
+msgid "User {} entered an incorrect answer"
+msgstr "用户{}提交了错误的验证码"
+
+#: src/handlers/message_handler.py:230
+msgid "The answer is incorrect, please try again"
+msgstr "回答不正确，请重新输入"
+
+#: src/handlers/message_handler.py:233
+#, python-brace-format
+msgid "User {} passed the captcha"
+msgstr "用户{}通过了人机验证"
+
+#: src/handlers/message_handler.py:247
+#, python-brace-format
+msgid "User {} completed TGuard verification (checked on message)"
+msgstr "用户{}已完成TGuard验证"
+
+#: src/handlers/message_handler.py:251
+#, python-brace-format
+msgid "User {} verification still pending"
+msgstr "用户{}仍在待验证状态"
+
+#: src/handlers/message_handler.py:253 src/handlers/message_handler.py:263
+msgid "⚠️ Your message was not sent. Please complete verification first."
+msgstr "⚠️ 您的消息未发送。请先完成验证。"
+
+#: src/handlers/message_handler.py:259
+#, python-brace-format
+msgid "User {} is not verified"
+msgstr "用户{}未通过验证"
+
+#: src/handlers/message_handler.py:275
+msgid ""
+"Captcha is enabled. Please solve the following question and send the result "
+"directly\n"
+msgstr "验证码已启用。请回答以下问题并直接发送结果\n"
+
+#: src/handlers/message_handler.py:282 src/utils/captcha.py:128
+#, python-brace-format
+msgid "TGuard verification error: {}"
+msgstr "TGuard验证错误：{}"
+
+#: src/handlers/message_handler.py:286
+msgid "Verification system error. Please try again later."
+msgstr "验证系统错误。请稍后重试。"
+
+#: src/handlers/message_handler.py:292 src/handlers/message_handler.py:294
+#: src/utils/captcha.py:42
+msgid "Invalid captcha setting"
+msgstr "无效的验证码设置"
+
+#: src/handlers/message_handler.py:325
+#, python-brace-format
+msgid "Creating a new thread for user {}"
+msgstr "与用户{}新建话题"
+
+#: src/handlers/message_handler.py:375 src/handlers/message_handler.py:378
+#, python-brace-format
+msgid "Failed to forward message from user {}"
+msgstr "转发用户{}的消息失败"
+
+#, python-brace-format
+msgid "Replied-to message not found, sending without reply: {}"
+msgstr "被回复的消息不存在，将忽略回复后发送：{}"
+
+#: src/handlers/message_handler.py:402 src/handlers/message_handler.py:405
+#, python-brace-format
+msgid "Failed to forward message to user {}"
+msgstr "无法向用户{}发送消息"
+
+#: src/handlers/message_handler.py:409
+msgid "Chat not found, please remove this topic manually"
+msgstr "未找到对应会话，请手动删除当前话题"
+
+#: src/utils/auto_response.py:53
+#, python-brace-format
+msgid "Invalid regular expression: {}"
+msgstr "正则表达式{}不合法"
+
+#: src/utils/captcha.py:36
+msgid "Please click the button to verify."
+msgstr "请点击按钮以完成验证"
+
+#: src/utils/captcha.py:50
+msgid "TGuard API URL or Key not configured"
+msgstr "TGuard API URL或Key未配置"
+
+#: src/utils/captcha.py:62
+msgid "TGuard API not configured"
+msgstr "TGuard API未配置"
+
+#: src/utils/captcha.py:79
+msgid "Invalid response from TGuard API"
+msgstr "TGuard API返回信息不合法"
+
+#: src/utils/captcha.py:99
+msgid "🔐 Complete Verification"
+msgstr "🔐 完成验证"
+
+#: src/utils/captcha.py:105
+msgid ""
+"Please complete the verification by clicking the button below.\n"
+"After completing verification, send a message to check your verification status."
+msgstr ""
+"请点击下方按钮以完成人机验证。\n"
+"完成认证后，请再次发送消息。"
+
+#: src/utils/captcha.py:114
+#, python-brace-format
+msgid "TGuard API error: {}"
+msgstr "TGuard API错误：{}"
+
+#: src/utils/captcha.py:126 src/utils/captcha.py:140
+msgid "Failed to create verification request"
+msgstr "无法创建用户验证请求"
+
+#: src/utils/captcha.py:172
+msgid "✅ Verification successful! You can now send messages."
+msgstr "✅ 验证成功，现在你可以发送消息了。"
+
+#: src/utils/captcha.py:176
+#, python-brace-format
+msgid "User {} completed TGuard verification"
+msgstr "用户{}已完成TGuard验证"
+
+#: src/utils/captcha.py:180
+#, python-brace-format
+msgid "TGuard verification token expired for user {}"
+msgstr "用户{}发起的TGuard验证令牌已过期"
+
+#: src/utils/captcha.py:184
+#, python-brace-format
+msgid "Error checking TGuard verification status: {}"
+msgstr "从TGuard查询验证状态时发生错误：{}"
+
+#: src/utils/message_queue.py:64
+#, python-brace-format
+msgid "Started {} message processing workers"
+msgstr "已启动 {} 个消息处理工作线程"
+
+#: src/utils/message_queue.py:102
+#, python-brace-format
+msgid "Worker error: {}"
+msgstr "工作线程错误：{}"
+
+#: src/utils/message_queue.py:135 src/utils/message_queue.py:140
+#, python-brace-format
+msgid "Failed to process message for user {}: {}"
+msgstr "无法处理用户 {} 的消息：{}"
+
+#: src/utils/message_queue.py:162
+msgid "Stopping message queue manager..."
+msgstr "正在停止消息队列管理器……"
+
+#: src/utils/message_queue.py:171
+msgid "Message queue manager stopped"
+msgstr "消息队列管理器已停止"
+
+#: src/utils/spam_detector_manager.py:33
+#, python-brace-format
+msgid "Registered spam detector: {}"
+msgstr "已注册垃圾检测器：{}"
+
+#: src/utils/spam_detector_manager.py:44
+#, python-brace-format
+msgid "Unregistered spam detector: {}"
+msgstr "已注销垃圾检测器：{}"
+
+#: src/utils/spam_detector_manager.py:68
+#, python-brace-format
+msgid "Spam detected by {}: {}"
+msgstr "{}检测到垃圾消息：{}"
+
+#: src/utils/spam_detector_manager.py:75
+#, python-brace-format
+msgid "Error in spam detector {}: {}"
+msgstr "垃圾检测器{}出错：{}"
+
+#: src/utils/spam_detector_manager.py:118
+msgid "All spam detectors cleared"
+msgstr "已清除所有垃圾检测器"
+
+#: src/bot.py
+msgid "Refresh user info"
+msgstr "刷新用户信息"
+
+#: src/handlers/command_handler.py
+msgid "User info refreshed."
+msgstr "用户信息已刷新。"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "Failed to fetch user info: {}"
+msgstr "获取用户信息失败：{}"
+
+#: src/handlers/command_handler.py
+msgid "Only administrators can refresh user info."
+msgstr "仅管理员可以刷新用户信息。"
+
+#: src/utils/helpers.py
+msgid "Full Name"
+msgstr "全名"
+
+#: src/utils/helpers.py
+msgid "Tag"
+msgstr "标签"
+
+#: src/handlers/admin_handler.py
+msgid "Default Permission Settings"
+msgstr "默认权限设置"
+
+#: src/handlers/admin_handler.py
+msgid "Current global default permissions:"
+msgstr "当前全局默认权限："
+
+#: src/handlers/admin_handler.py src/handlers/command_handler.py
+msgid "Permission settings are not available"
+msgstr "权限设置当前不可用"
+
+#: src/handlers/admin_handler.py
+msgid "Permission Restriction Reply Message"
+msgstr "权限限制时的回复消息"
+
+#: src/handlers/admin_handler.py
+msgid "Disable Reply"
+msgstr "关闭回复"
+
+#: src/handlers/admin_handler.py
+msgid "Enable Reply"
+msgstr "开启回复"
+
+#: src/handlers/admin_handler.py
+msgid "Reset Reply Message"
+msgstr "重置回复消息"
+
+#: src/handlers/admin_handler.py
+#, python-brace-format
+msgid ""
+"{permission} is used to render the permission variable, for example \"{}\"."
+msgstr "{permission} 用作渲染权限变量，例如「{}」。"
+
+#: src/handlers/admin_handler.py
+msgid ""
+"Please send the message to reply when a permission blocks a user message.\n"
+"Send /cancel to cancel this operation.\n"
+"\n"
+"{permission} is used to render the permission variable, for example \"{}\"."
+msgstr ""
+"请发送权限拦截用户消息时要回复的消息。\n"
+"发送 /cancel 可取消本次操作。\n"
+"\n"
+"{permission} 用作渲染权限变量，例如「{}」。"
+
+#: src/handlers/admin_handler.py
+#, python-brace-format
+msgid "Permission restriction reply message updated: {}"
+msgstr "权限限制时的回复消息已更新：{}"
+
+#: src/handlers/callback_handler.py src/handlers/command_handler.py
+msgid "This action is only available to admin users."
+msgstr "此操作仅管理员可用。"
+
+#: src/bot.py
+msgid "Allow user permissions"
+msgstr "允许用户权限"
+
+#: src/bot.py
+msgid "Disallow user permissions"
+msgstr "禁止用户权限"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "Unknown permission keys: {}"
+msgstr "未知权限键：{}"
+
+#: src/handlers/command_handler.py
+msgid ""
+"Usage: /allow photo video link or /disallow photo video link (multiple keys "
+"allowed). Use all to grant/deny all permissions."
+msgstr ""
+"用法：/allow photo video link 或 /disallow photo video link （可多选）。使用 all "
+"键时授予/拒绝全部权限。"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "Valid permission keys: {}"
+msgstr "可用权限键：{}"
+
+#: src/handlers/command_handler.py
+msgid "Allowed"
+msgstr "已允许"
+
+#: src/handlers/command_handler.py
+msgid "Disallowed"
+msgstr "已禁止"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "{} permissions for user {}: {}"
+msgstr "{}用户 {} 的权限：{}"
+
+#: src/handlers/admin_handler.py
+msgid "Permission Settings"
+msgstr "权限设置"
+
+#: src/handlers/admin_handler.py
+msgid "Configure global permission policy and restriction replies."
+msgstr "配置全局权限策略与拦截回复。"
+
+#: src/utils/permissions.py
+msgid "Photo"
+msgstr "图片"
+
+#: src/utils/permissions.py
+msgid "Sticker & Animation"
+msgstr "贴图&动图"
+
+#: src/utils/permissions.py
+msgid "Video"
+msgstr "视频"
+
+#: src/utils/permissions.py
+msgid "Voice"
+msgstr "语音"
+
+#: src/utils/permissions.py
+msgid "File"
+msgstr "文件"
+
+#: src/utils/permissions.py
+msgid "Link"
+msgstr "链接"
+
+#: src/utils/permissions.py
+msgid "Photo Permission"
+msgstr "图片权限"
+
+#: src/utils/permissions.py
+msgid "Sticker & Animation Permission"
+msgstr "贴图&动图权限"
+
+#: src/utils/permissions.py
+msgid "Video Permission"
+msgstr "视频权限"
+
+#: src/utils/permissions.py
+msgid "Voice Permission"
+msgstr "语音权限"
+
+#: src/utils/permissions.py
+msgid "File Permission"
+msgstr "文件权限"
+
+#: src/utils/permissions.py
+msgid "Link Permission"
+msgstr "链接权限"
+
+#: src/utils/permissions.py
+msgid "Username Permission"
+msgstr "用户名权限"
+
+#: src/utils/permissions.py
+msgid ""
+"You are not allowed to send \"{permission}\" type messages. Please contact "
+"the other party to lift the restriction."
+msgstr "您不被允许发送「{permission}」类型消息，请先联系对方解限。"
+
+#: src/handlers/message_handler.py
+#, python-brace-format
+msgid "Message from user {} blocked by permissions {} ({:.2f}ms)"
+msgstr "用户 {} 的消息因权限 {} 被拦截（{:.2f}ms）"
+
+#: src/handlers/message_handler.py
+#, python-brace-format
+msgid "Permission manager not configured; allowing message from user {}"
+msgstr "权限管理器未配置；放行用户 {} 的消息"
+
+#: src/handlers/message_handler.py
+#, python-brace-format
+msgid "Failed to send permission restriction reply to user {}: {}"
+msgstr "向用户 {} 发送权限限制回复失败：{}"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "Permissions for user {}:"
+msgstr "用户 {} 的权限："
+
+#: src/handlers/command_handler.py
+msgid "Inherit"
+msgstr "继承"
+
+#: src/handlers/command_handler.py
+msgid "Denied"
+msgstr "拒绝"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "{}: global {}, override {}, effective {}"
+msgstr "{}：全局 {}，覆盖 {}，生效 {}"
+
+#: src/handlers/command_handler.py
+msgid ""
+"Usage: /resetpermissions photo video link (multiple keys allowed). Use all "
+"to reset all permission overrides."
+msgstr "用法：/resetpermissions photo video link（可多选）。使用 all 键时重置全部权限覆盖。"
+
+#: src/handlers/command_handler.py
+#, python-brace-format
+msgid "Reset permissions for user {}: {}"
+msgstr "已重置用户 {} 的权限：{}"
+
+#: src/bot.py
+msgid "Show user permissions"
+msgstr "查看用户权限"
+
+#: src/bot.py
+msgid "Reset user permission overrides"
+msgstr "重置用户权限覆盖"
+
+msgid "Stale topic {} for user {} removed"
+msgstr "已移除失效话题 {}（用户 {}）"
+
+msgid "Topic {} missing for user {}, recreating and retrying"
+msgstr "话题 {} 对用户 {} 不存在，正在重建并重试"
+
+msgid "This verification is not for you."
+msgstr "此验证不属于你。"
+
+msgid "Emoji Captcha"
+msgstr "Emoji验证"
+
+msgid "Custom Q&A Captcha"
+msgstr "自定义问答验证"
+
+msgid "Sticker Captcha"
+msgstr "贴纸验证"
+
+msgid "Enabled methods are chosen at random when verifying a new user."
+msgstr "验证新用户时，将从已启用的方式中随机选择一种。"
+
+msgid "Current: {}"
+msgstr "当前：{}"
+
+msgid "Configure Custom Q&A"
+msgstr "配置自定义问答"
+
+msgid "Configure Sticker Captcha"
+msgstr "配置贴纸验证"
+
+msgid "Custom Q&A requires at least one question. Please add a question first."
+msgstr "自定义问答至少需要一道题目，请先添加问题。"
+
+msgid "Sticker captcha requires a target sticker. Please set it first."
+msgstr "指定贴纸验证需要先录入目标贴纸。"
+
+msgid "Custom Q&A"
+msgstr "自定义问答"
+
+msgid "No custom questions yet."
+msgstr "还没有自定义问题。"
+
+msgid "Answers: {}"
+msgstr "答案：{}"
+
+msgid "Delete: {}"
+msgstr "删除：{}"
+
+msgid "Add Question"
+msgstr "添加问题"
+
+msgid "Maximum number of questions reached."
+msgstr "问题数量已达上限。"
+
+msgid "Please send the question.\nSend /cancel to cancel this operation."
+msgstr "请发送问题。\n发送 /cancel 取消此操作。"
+
+msgid "Please send the accepted answers. One per line, or separate with |.\nSend /cancel to cancel this operation."
+msgstr "请发送可接受的答案。每行一个，或用 | 分隔。\n发送 /cancel 取消此操作。"
+
+msgid "Answers cannot be empty."
+msgstr "答案不能为空。"
+
+msgid "Question added."
+msgstr "问题已添加。"
+
+msgid "Sticker Captcha Settings"
+msgstr "贴纸验证设置"
+
+msgid "Switch to any sticker"
+msgstr "切换为任意贴纸"
+
+msgid "Switch to match specific sticker"
+msgstr "切换为指定贴纸"
+
+msgid "Set target sticker"
+msgstr "设置目标贴纸"
+
+msgid "Mode: Match specific sticker"
+msgstr "模式：发回指定贴纸"
+
+msgid "Mode: Any sticker"
+msgstr "模式：任意贴纸"
+
+msgid "Target sticker: set"
+msgstr "目标贴纸：已设置"
+
+msgid "Target sticker: not set"
+msgstr "目标贴纸：未设置"
+
+msgid "Please send the sticker that users must send back.\nSend /cancel to cancel this operation."
+msgstr "请发送用户需要发回的贴纸。\n发送 /cancel 取消此操作。"
+
+msgid "Please send a sticker."
+msgstr "请发送一张贴纸。"
+
+msgid "Target sticker updated."
+msgstr "目标贴纸已更新。"
+
+msgid "Please click the matching emoji: {}"
+msgstr "请点击对应的 emoji：{}"
+
+msgid "Wrong emoji. Please try again."
+msgstr "emoji 不正确，请重试。"
+
+msgid "Please solve this question and send the answer:\n{}"
+msgstr "请回答下面的问题并直接发送答案：\n{}"
+
+msgid "Please send this sticker back to verify."
+msgstr "请发回这张贴纸以完成验证。"
+
+msgid "Please send any sticker to verify."
+msgstr "请发送任意贴纸以完成验证。"
+
+msgid "The sticker is incorrect, please try again"
+msgstr "贴纸不正确，请重试"
+
+msgid "No captcha method is available. Please check captcha settings."
+msgstr "没有可用的人机验证方式，请检查验证设置。"
+
+msgid "Verification Validity"
+msgstr "验证有效期"
+
+msgid "Permanent"
+msgstr "永久有效"
+
+msgid "{} days"
+msgstr "{} 天"
+
+msgid "Verification validity: {}"
+msgstr "验证有效期：{}"
+
+msgid "Please send the verification validity in days (a non-negative integer).\n0 means permanent validity and is the default. Changes apply to existing users too.\nSend /cancel to cancel this operation."
+msgstr "请发送验证有效期，单位为天（非负整数）。\n默认 0 表示永久有效，修改也会应用于已有用户。\n发送 /cancel 取消此操作。"
+
+msgid "Please enter a non-negative integer number of days (0 means permanent)."
+msgstr "请输入非负整数天数（0 表示永久有效）。"
+
+msgid "This verification has expired. Send a message to request a new challenge."
+msgstr "此验证已失效，请发送消息获取新的验证题目。"
+
+msgid "Active users today: {}"
+msgstr "今日活跃用户：{}"
+
+msgid "Add Template"
+msgstr "添加模板"
+
+msgid "Banned users: {}"
+msgstr "封禁用户：{}"
+
+msgid "Banned: {}"
+msgstr "已封禁：{}"
+
+msgid "Failed to sync edited message {}: {}"
+msgstr "同步已编辑的消息 {} 失败：{}"
+
+msgid "First contact: {}"
+msgstr "首次联系：{}"
+
+msgid "Last message: {}"
+msgstr "最近消息：{}"
+
+msgid "Messages sent: {}"
+msgstr "发送消息数：{}"
+
+msgid "Messages today: {} received / {} replied"
+msgstr "今日消息：收到 {} 条 / 回复 {} 条"
+
+msgid "New users today: {}"
+msgstr "今日新用户：{}"
+
+msgid "No reply templates yet."
+msgstr "暂无回复模板。"
+
+msgid "No reply templates. Add them in /help → Reply Templates."
+msgstr "暂无回复模板，请在 /help → 回复模板 中添加。"
+
+msgid ""
+"Please send the template text.\n"
+"Send /cancel to cancel this operation."
+msgstr ""
+"请发送模板内容。\n"
+"发送 /cancel 取消操作。"
+
+msgid "Queue: {} waiting, {} users processing, {} workers"
+msgstr "队列：{} 条等待中，{} 位用户处理中，{} 个工作线程"
+
+msgid "Reply Templates"
+msgstr "回复模板"
+
+msgid "Reply templates:"
+msgstr "回复模板："
+
+msgid "Resuming {} remaining chunk(s) for user {} on new topic {}"
+msgstr "正在为用户 {1} 在新话题 {2} 中继续发送剩余的 {0} 段消息"
+
+msgid "Send a reply template"
+msgstr "发送回复模板"
+
+msgid "Show statistics"
+msgstr "查看统计"
+
+msgid "Show user info"
+msgstr "查看用户信息"
+
+msgid "Statistics"
+msgstr "统计"
+
+msgid "Template added."
+msgstr "模板已添加。"
+
+msgid "Template not found"
+msgstr "未找到模板"
+
+msgid "Template not found. Send /r to list templates."
+msgstr "未找到该模板，发送 /r 查看模板列表。"
+
+msgid "Usage: /r <number>"
+msgstr "用法：/r <编号>"
+
+msgid "Use /r <number> in a user topic to send a template."
+msgstr "在用户话题中发送 /r <编号> 即可发送模板。"
+
+msgid "User Info"
+msgstr "用户信息"
+
+msgid "Users: {}"
+msgstr "用户数：{}"
+
+msgid "Verified users: {}"
+msgstr "已验证用户：{}"
+
+msgid "Verified: {}"
+msgstr "已验证：{}"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "Failed to back up database before upgrading, aborting"
+msgstr "升级前备份数据库失败，已中止升级"
+
+msgid "Restore the backup to roll back: {}"
+msgstr "可用此备份恢复到升级前的状态：{}"
+
+msgid "Database backed up to {}"
+msgstr "数据库已备份到 {}"
+
+msgid "Failed to add processed reaction to message {}: {}"
+msgstr "为消息 {} 添加处理确认表情失败：{}"
+
+msgid "Failed to remove processed reaction from message {}: {}"
+msgstr "移除消息 {} 的处理确认表情失败：{}"
+
+msgid "Click to verify"
+msgstr "点击验证"
+
+msgid "Check verification"
+msgstr "确认验证"
+
+msgid "Complete verification, then return here and tap Check verification if needed."
+msgstr "请点击按钮完成验证，返回后如未收到成功提示，请点击“确认验证”。"
+
+msgid "Verification is pending or expired. Complete it and try again shortly."
+msgstr "验证尚未完成或已过期，请完成验证后稍候重试；过期时可发送消息重新申请。"
+
+msgid "Please wait a minute before requesting another verification."
+msgstr "请稍候一分钟再申请新的验证。"
+
+msgid "Your pending messages will be sent after verification. Please verify before the challenge expires."
+msgstr "暂存消息将在验证通过后自动发送，请在验证过期前完成操作。"
+
+msgid "Pending message limit reached. Please resend this message after verification."
+msgstr "暂存消息已达上限，请在验证通过后重新发送这条消息。"
+
+msgid "Tap a method to turn it on or off. Test with a regular private message."
+msgstr "点选方式即可开关，立即生效。测试时用未验证账号发送普通私信。"
+
+msgid "Math: reply with the sum. Button: tap once. Emoji: match one of six."
+msgstr "数学：回复加法结果。按钮：点击即可通过。表情：从 6 个选项中选相同表情。"
+
+msgid "Q&A: add up to 10 questions in Configure Custom Q&A. Send answers one per line, then enable Q&A."
+msgstr "问答：先在「配置自定义问答」添加 1 至 10 题，答案每行一个，再启用问答。每次随机出一题。"
+
+msgid "Sticker: accept any sticker, or set a target sticker and switch to matching mode."
+msgstr "贴纸：默认接受任意贴纸。要指定贴纸，在「配置贴纸验证」设置目标贴纸，再切换到匹配模式。"
+
+msgid "TGuard: set the service root URL and API key before enabling. Visitors complete a web check and return to confirm."
+msgstr "TGuard：先在「TGuard API设置」填写服务根地址和密钥，再启用。访客完成网页验证后返回确认。"
+
+msgid "Validity: 0 means permanent. Enter 7 to verify again after 7 days."
+msgstr "有效期：填 0 永久有效，填 7 表示通过 7 天后再次发消息需要重新验证。"
