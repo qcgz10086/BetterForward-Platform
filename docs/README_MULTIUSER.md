@@ -6,7 +6,7 @@ BetterForward Platform 为多个 Telegram Bot 提供同源 Web 控制台和 Tele
 
 在服务器上安装 Docker 和 Compose v2.20 以上版本。下载 [docker-compose.oneclick.yml](../docker-compose.oneclick.yml) 到空目录。平台只启动一个容器，默认发布 TCP 8080。在防火墙和云安全组放行该端口后，即可通过 `http://服务器公网IP:8080` 访问控制台。
 
-镜像托管在 GitHub Container Registry。使用私有镜像时，用有读取权限的账号运行 `docker login ghcr.io -u 你的GitHub用户名`，在密码提示处输入带有 `read:packages` 权限的 GitHub 经典个人访问令牌。只在 Docker 登录时使用该令牌。
+默认镜像可从 GitHub Container Registry 匿名拉取，无需 GitHub 账号或访问令牌。
 
 **快速启动：** 在 Linux 的部署目录里执行以下命令：
 
@@ -17,7 +17,7 @@ sudo cat ./keys/initial-admin-password
 
 用 `admin` 和显示的初始密码登录控制台。更改密码后可删除 `keys/initial-admin-password`。该文件只记录首次生成的密码，重建容器不会重置管理员密码。HTTP 直连可管理账户和平台设置。**Telegram Webhook 和 Mini App 需要公网 HTTPS，请先[自行配置反向代理](#配置-telegram-反向代理)。**
 
-**长期运行或使用面板：** 通过面板的环境变量，或在部署目录创建仅自己可读的 `.env`，持久保存以下配置。填好后每次启动或更新只需执行下一段命令。使用面板时，将 YAML 的内容粘贴到 Compose 编辑器并在镜像仓库中配置 GHCR 登录信息。
+**长期运行或使用面板：** 通过面板的环境变量，或在部署目录创建仅自己可读的 `.env`，持久保存以下配置。填好后每次启动或更新只需执行下一段命令。使用面板时，将 YAML 的内容粘贴到 Compose 编辑器即可部署。
 
 | 变量 | 用途 |
 | --- | --- |

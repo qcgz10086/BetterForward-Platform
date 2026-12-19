@@ -17,13 +17,7 @@ BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发�
 
 ### 拉取镜像并启动
 
-首次拉取私有镜像前，先登录 GitHub Container Registry。使用有权读取镜像的 GitHub 账号，在密码提示处粘贴带 `read:packages` 权限的经典个人访问令牌。已取得源码的用户也可以直接[从源码构建](#源码部署)。
-
-```sh
-docker login ghcr.io
-```
-
-登录成功后启动平台：
+镜像托管在 GitHub Container Registry，支持匿名拉取。直接执行以下命令启动平台：
 
 ```sh
 docker compose -f docker-compose.oneclick.yml up -d --wait
