@@ -1,66 +1,126 @@
 # BetterForward Platform
 
-一个面向多用户的 Telegram 私信转发平台。访客给机器人发私信，管理员在群组中对应的话题内回复。可以通过 Web 控制台或 Telegram Mini App 管理多个机器人。
+BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发平台。访客给机器人发私信，管理员群里就会为这位访客建一个话题。管理员在话题里回复，机器人把消息发回私聊。访客无需入群。
 
-**原项目：[SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward)** · [基准提交 a988627](https://github.com/SideCloudGroup/BetterForward/commit/a9886271af2c0e9fcae74d78a785807291faa866) · [MIT 许可证](LICENSE)
+本项目基于 [SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) 二次开发，保留原有的转发引擎和群内命令。多个用户可以通过 Web 控制台或 Telegram Mini App 管理各自的机器人，每个机器人都有独立的数据库、缓存和垃圾词表。
 
-本项目基于 BetterForward 二次开发，保留原项目的消息转发引擎、群内管理命令和单机运行方式。原项目版权归 SideCloudGroup 所有。
+[一键部署](#一键部署) · [接入 Telegram](#接入-telegram) · [源码部署](#源码部署) · [更新与备份](#更新与备份) · [完整使用手册](docs/README_MULTIUSER.md)
 
-## 平台功能
+> [!IMPORTANT]
+> **打开控制台**：直接访问 `http://服务器公网IP:8080`，用账号密码登录。
+>
+> **接收 Telegram 消息**：Webhook 和 Mini App 需要公网 HTTPS。请自行配置反向代理，平台只提供 HTTP 服务。
 
-- **多机器人管理**：通过母机器人登录，按用户设置托管配额、邀请码和账户状态。每个转发机器人使用独立的数据库、缓存和垃圾词表。
-- **消息管理**：支持话题群绑定、访客备注、封禁、内容权限、关键词过滤、自动回复、快捷模板和广播。
-- **人机验证**：支持数学题、按钮、表情、自定义问答、贴纸和 TGuard。可组合启用并设置验证有效期。
-- **数据迁移**：支持导入原版单机数据、下载单机器人或整站加密备份，以及恢复到新平台。
+## 一键部署
 
-## 单文件一键部署（推荐）
+支持 Linux AMD64 和 ARM64。安装 Docker 和 Docker Compose v2.20 或更高版本后，将 [docker-compose.oneclick.yml](docker-compose.oneclick.yml) 下载到空目录。在该目录执行下面的命令。
 
-下载 [docker-compose.oneclick.yml](docker-compose.oneclick.yml)，放进服务器的空目录。使用 Docker Compose v2.20 或更高版本，在服务器防火墙和云安全组放行 TCP 8080。Web 控制台可直接通过 IP 和端口访问，无需域名。
+### 拉取镜像并启动
 
-如果镜像是私有的，先执行 `docker login ghcr.io -u 你的GitHub用户名`。在密码提示处粘贴具有 `read:packages` 权限的 GitHub 经典个人访问令牌。账号需要有该镜像的读取权限。
+首次拉取私有镜像前，先登录 GitHub Container Registry。使用有权读取镜像的 GitHub 账号，在密码提示处粘贴带 `read:packages` 权限的经典个人访问令牌。已取得源码的用户也可以直接[从源码构建](#源码部署)。
 
-在文件所在目录执行：
+```sh
+docker login ghcr.io
+```
+
+登录成功后启动平台：
 
 ```sh
 docker compose -f docker-compose.oneclick.yml up -d --wait
+```
+
+平台只启动一个容器，默认映射 `8080:8080`。公网直连时，请在服务器防火墙和云安全组放行 TCP `8080`。
+
+**更换端口**：在同目录的 `.env` 中写入 `WEB_PORT=18080`，重新执行启动命令。此后放行并访问 `18080`，容器内部仍使用 `8080`。
+
+### 首次登录
+
+打开 `http://服务器公网IP:8080`，默认账号为 `admin`。首次启动会生成随机密码，在服务器上执行以下命令查看：
+
+```sh
 sudo cat ./keys/initial-admin-password
 ```
 
-打开 `http://服务器公网IP:8080`，用 `admin` 和上面显示的随机密码登录，在“个人中心”更改密码。要换端口，在同目录的 `.env` 中写入 `WEB_PORT=18080`，重新执行启动命令，并放行新端口。
+登录后在「个人中心」修改密码。`initial-admin-password` 只记录初始密码，改密后可删除该文件。请保留 `keys/` 中的其余密钥。
 
-**Telegram Webhook 和 Mini App 需要公网 HTTPS。** 请[自行配置 HTTPS 反向代理](docs/README_MULTIUSER.md#配置-telegram-反向代理)，将整个站点转发到平台 HTTP 端口，在 `.env` 设置 `PUBLIC_BASE_URL=https://bot.example.com`（换成自己的域名），再执行启动命令。HTTP 直连时可用账号密码管理平台；接入机器人时请通过 HTTPS 地址提交 Token。
+## 接入 Telegram
 
-保留启动目录中的 `data/` 和 `keys/`。迁移时需要原 `keys/master.key` 解密机器人 Token。
+**双向转发只需要一个转发机器人。** 如果还想让用户从 Telegram 登录控制台、打开 Mini App 或通过 Telegram 邀请链接注册，再单独创建一个[母机器人](docs/README_MULTIUSER.md#母机器人配置)。
 
-## 使用源码构建部署
+### 配置 HTTPS 反向代理
 
-安装 Docker 和 Compose，在项目根目录复制配置模板：
+将域名解析到你的反向代理，配置有效的 HTTPS 证书。以下示例假设代理直接运行在平台所在的宿主机上：
+
+| 配置项 | 示例 |
+| --- | --- |
+| 公网入口 | `https://bot.example.com` |
+| 反向代理目标 | `http://127.0.0.1:8080` |
+| 部署目录的 `.env` | `PUBLIC_BASE_URL=https://bot.example.com` |
+
+把示例域名换成自己的域名。代理应转发整个站点，包括 `/webhook/`，并保留请求头。若修改了 `WEB_PORT`，代理目标端口也要同步修改。代理运行在其他容器或服务器上时，参阅[反向代理配置](docs/README_MULTIUSER.md#配置-telegram-反向代理)。
+
+需要母机器人时，在同一份 `.env` 中设置 `MASTER_BOT_TOKEN`。保存后重新执行以下命令，让配置生效：
+
+```sh
+docker compose -f docker-compose.oneclick.yml up -d --wait
+```
+
+### 绑定话题群并测试
+
+1. 在 [@BotFather](https://t.me/BotFather) 创建转发机器人。准备一个超级群组，在群设置中开启「话题」。
+2. 通过配置好的 HTTPS 地址登录控制台，点击「接入机器人」，粘贴转发机器人的 Token，选择语言。
+3. 按向导将机器人加入群组，授予「管理话题」和「删除消息」权限。检测到群组后点击「确认绑定」，也可以手动输入群 ID。
+4. 私聊机器人，发送一条普通消息，例如「你好」。如果出现验证题，按提示完成验证。在群里找到对应话题并回复「已收到」，回到私聊确认收到这条回复。
+
+## 日常管理
+
+| 要做什么 | 从哪里开始 |
+| --- | --- |
+| 邀请用户、设置每人可托管的机器人数量 | [用户管理、邀请码与注册策略](docs/README_MULTIUSER.md#管理用户和注册策略) |
+| 设置数学题、按钮、表情、问答、贴纸或 TGuard 验证 | [人机验证与有效期](docs/README_MULTIUSER.md#设置人机验证) |
+| 配置自动回复、快捷模板、垃圾词或广播 | [消息与访客管理](docs/README_MULTIUSER.md#配置回复垃圾词和广播) |
+| 更换 Token、切换话题群或排查 Webhook | [连接设置与恢复转发](docs/README_MULTIUSER.md#更新连接和恢复转发) |
+| 导入原版机器人的数据库和垃圾词表 | [从单机版迁移](docs/README_MULTIUSER.md#从单机版迁移) |
+
+## 更新与备份
+
+单文件部署在原目录执行以下命令更新镜像。保留 `data/`、`keys/` 和自建的 `.env`。从内置 Caddy 的旧版升级时，先按[旧版升级说明](docs/README_MULTIUSER.md#单文件部署)迁移反向代理。
+
+```sh
+docker compose -f docker-compose.oneclick.yml up -d --pull always --wait
+```
+
+| 迁移范围 | 在控制台下载加密备份 | 恢复时另需准备 |
+| --- | --- | --- |
+| [一个机器人](docs/README_MULTIUSER.md#迁移一个机器人) | 机器人详情 → 基础与欢迎语 → 机器人备份与迁移 | 备份密码、同一机器人当前的 Token |
+| [整个站点](docs/README_MULTIUSER.md#迁移整个站点) | 系统设置 → 整站备份与迁移 | 备份密码、原站密钥及部署配置 |
+
+**整站备份不包含解密机器人 Token 的主密钥。** 单文件部署请另存 `keys/` 和自建的 `.env`，源码部署请另存包含 `MASTER_ENCRYPTION_KEY` 的 `.env`。备份密码与 `.bfb` 文件分开保管。
+
+## 源码部署
+
+使用仓库中的 [docker-compose.yml](docker-compose.yml) 在本机构建镜像。先在项目根目录复制[环境变量模板](.env.example)：
 
 ```sh
 cp .env.example .env
 ```
 
-在 Windows PowerShell 中使用 `Copy-Item .env.example .env`。
-
-1. 在 `.env` 中设置宿主机端口 `WEB_PORT`（默认 `8080`）。使用 Telegram 时，按上方说明配置反向代理和 `PUBLIC_BASE_URL`。
-2. 分别生成 `MASTER_ENCRYPTION_KEY` 和 `JWT_SECRET_KEY`。下方命令每次生成一项，请执行两次，分别保存结果。妥善保管主加密密钥，整站恢复时需要使用原密钥。
-3. 首次启动前设置 `ADMIN_INIT_USERNAME` 和 `ADMIN_INIT_PASSWORD`。需要 Telegram 登录时，配置独立的母机器人 `MASTER_BOT_TOKEN`，并在 [BotFather](https://t.me/BotFather) 绑定登录域名。
+在 Windows PowerShell 中使用 `Copy-Item .env.example .env`。执行下面的命令两次，将两个不同的结果分别填入 `MASTER_ENCRYPTION_KEY` 和 `JWT_SECRET_KEY`：
 
 ```sh
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-启动平台：
+在 `.env` 中填写管理员账号 `ADMIN_INIT_USERNAME` 和初始密码 `ADMIN_INIT_PASSWORD`。接入 Telegram 时，按[反向代理说明](#配置-https-反向代理)设置 `PUBLIC_BASE_URL`。然后构建并启动：
 
 ```sh
 docker compose up -d --build
 ```
 
-通过 `http://服务器公网IP:8080` 登录控制台。配置好反向代理后，打开 HTTPS 地址，在“接入机器人”中添加转发机器人并绑定启用了话题的超级群组。请授予机器人管理话题和删除消息的权限。
+控制台地址和[绑定话题群](#绑定话题群并测试)的步骤与单文件版相同。后续修改 `.env` 后，在项目根目录执行 `docker compose up -d`。
 
-## 文档
+## 原项目与许可
 
-- [部署、母机器人设置与用户管理](docs/README_MULTIUSER.md)
-- [人机验证配置](docs/README_MULTIUSER.md#设置人机验证) · [备份、恢复与迁移](docs/README_MULTIUSER.md#备份与迁移)
-- [单机版迁移](docs/README_MULTIUSER.md#从单机版迁移) · [本地测试](docs/README_MULTIUSER.md#本地回归和-webhook-压测)
-- [原版使用说明](docs/README.md) · [Original English README](docs/README_en.md)
+原项目：[SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) · [基准提交 a988627](https://github.com/SideCloudGroup/BetterForward/commit/a9886271af2c0e9fcae74d78a785807291faa866) · [本地测试](docs/README_MULTIUSER.md#本地回归和-webhook-压测) · [原版中文说明](docs/README.md) · [Original English README](docs/README_en.md)
+
+Copyright © 2024 SideCloudGroup · [MIT License](LICENSE)
