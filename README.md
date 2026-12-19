@@ -13,11 +13,48 @@ BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发�
 
 ## 一键部署
 
-支持 Linux AMD64 和 ARM64。安装 Docker 和 Docker Compose v2.20 或更高版本后，将 [docker-compose.oneclick.yml](docker-compose.oneclick.yml) 下载到空目录。在该目录执行下面的命令。
+支持 Linux AMD64 和 ARM64。安装 Docker 和 Docker Compose v2.20 或更高版本后，在空目录中将下面的配置保存为 [docker-compose.oneclick.yml](docker-compose.oneclick.yml)。使用服务器管理面板时，可直接复制到 Compose 编辑器。
+
+```yaml
+# 在文件所在目录执行：docker compose -f docker-compose.oneclick.yml up -d --wait
+# 打开 http://服务器IP:8080，账号 admin，首次生成的密码在 ./keys/initial-admin-password。
+# Telegram Webhook 和 Mini App 需要公网 HTTPS。请自行反向代理到平台端口，
+# 在 .env 中设置 PUBLIC_BASE_URL=https://bot.example.com 后重新执行启动命令。
+name: betterforward-oneclick
+
+services:
+  betterforward-platform:
+    image: "${BF_IMAGE:-ghcr.io/qcgz10086/betterforward-platform:latest}"
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
+      MASTER_BOT_TOKEN: "${MASTER_BOT_TOKEN:-}"
+      ADMIN_INIT_USERNAME: "${ADMIN_INIT_USERNAME:-admin}"
+      ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-}"
+      DEFAULT_REGISTRATION_MODE: "invite_only"
+      DATA_DIR: /app/data
+      BF_SECRETS_DIR: /run/betterforward-keys
+    volumes:
+      - ./data:/app/data
+      - ./keys:/run/betterforward-keys
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/auth/public-config', timeout=4).close()"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "8m"
+        max-file: "3"
+```
 
 ### 拉取镜像并启动
 
-镜像托管在 GitHub Container Registry，支持匿名拉取。直接执行以下命令启动平台：
+在文件所在目录执行以下命令。Docker 会自动拉取公开镜像，无需登录 GitHub。
 
 ```sh
 docker compose -f docker-compose.oneclick.yml up -d --wait

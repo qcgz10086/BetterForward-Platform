@@ -4,20 +4,61 @@ BetterForward Platform 为多个 Telegram Bot 提供同源 Web 控制台和 Tele
 
 ## 单文件部署
 
-在服务器上安装 Docker 和 Compose v2.20 以上版本。下载 [docker-compose.oneclick.yml](../docker-compose.oneclick.yml) 到空目录。平台只启动一个容器，默认发布 TCP 8080。在防火墙和云安全组放行该端口后，即可通过 `http://服务器公网IP:8080` 访问控制台。
+在服务器上安装 Docker 和 Compose v2.20 或更高版本。在空目录中将下面的配置保存为 [docker-compose.oneclick.yml](../docker-compose.oneclick.yml)，或直接粘贴到管理面板的 Compose 编辑器。默认镜像支持匿名拉取。
 
-默认镜像可从 GitHub Container Registry 匿名拉取，无需 GitHub 账号或访问令牌。
+```yaml
+# 在文件所在目录执行：docker compose -f docker-compose.oneclick.yml up -d --wait
+# 打开 http://服务器IP:8080，账号 admin，首次生成的密码在 ./keys/initial-admin-password。
+# Telegram Webhook 和 Mini App 需要公网 HTTPS。请自行反向代理到平台端口，
+# 在 .env 中设置 PUBLIC_BASE_URL=https://bot.example.com 后重新执行启动命令。
+name: betterforward-oneclick
 
-**快速启动：** 在 Linux 的部署目录里执行以下命令：
+services:
+  betterforward-platform:
+    image: "${BF_IMAGE:-ghcr.io/qcgz10086/betterforward-platform:latest}"
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
+      MASTER_BOT_TOKEN: "${MASTER_BOT_TOKEN:-}"
+      ADMIN_INIT_USERNAME: "${ADMIN_INIT_USERNAME:-admin}"
+      ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-}"
+      DEFAULT_REGISTRATION_MODE: "invite_only"
+      DATA_DIR: /app/data
+      BF_SECRETS_DIR: /run/betterforward-keys
+    volumes:
+      - ./data:/app/data
+      - ./keys:/run/betterforward-keys
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/auth/public-config', timeout=4).close()"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "8m"
+        max-file: "3"
+```
+
+**快速启动**
+
+在文件所在目录执行以下命令，启动平台并查看初始管理员密码。
 
 ```sh
 docker compose -f docker-compose.oneclick.yml up -d --wait
 sudo cat ./keys/initial-admin-password
 ```
 
-用 `admin` 和显示的初始密码登录控制台。更改密码后可删除 `keys/initial-admin-password`。该文件只记录首次生成的密码，重建容器不会重置管理员密码。HTTP 直连可管理账户和平台设置。**Telegram Webhook 和 Mini App 需要公网 HTTPS，请先[自行配置反向代理](#配置-telegram-反向代理)。**
+在服务器防火墙和云安全组放行 TCP `8080`，打开 `http://服务器公网IP:8080`，用 `admin` 和上面显示的初始密码登录。改密后可删除 `keys/initial-admin-password`。重建容器会保留当前密码。
 
-**长期运行或使用面板：** 通过面板的环境变量，或在部署目录创建仅自己可读的 `.env`，持久保存以下配置。填好后每次启动或更新只需执行下一段命令。使用面板时，将 YAML 的内容粘贴到 Compose 编辑器即可部署。
+**Telegram Webhook 和 Mini App 需要公网 HTTPS，请先[自行配置反向代理](#配置-telegram-反向代理)。**
+
+**自定义配置**
+
+在面板中设置环境变量，或在部署目录创建仅自己可读的 `.env` 文件。修改配置后，执行表格下方的命令更新容器。
 
 | 变量 | 用途 |
 | --- | --- |
