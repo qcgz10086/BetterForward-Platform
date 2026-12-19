@@ -121,6 +121,6 @@ docker compose up -d --build
 
 ## 原项目与许可
 
-原项目：[SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) · [基准提交 a988627](https://github.com/SideCloudGroup/BetterForward/commit/a9886271af2c0e9fcae74d78a785807291faa866) · [本地测试](docs/README_MULTIUSER.md#本地回归和-webhook-压测) · [原版中文说明](docs/README.md) · [Original English README](docs/README_en.md)
+原项目：[SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) · [Original English README](docs/README_en.md)
 
 Copyright © 2024 SideCloudGroup · [MIT License](LICENSE)
