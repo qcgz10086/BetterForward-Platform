@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from platform_app.compose_secrets import compose_credentials
 from platform_app.db import initialize_db
 from platform_app.routers import admin, auth, backups, bots, bot_config, webhook
 from platform_app.bot_manager import BotManager
@@ -18,10 +19,11 @@ from platform_app.settings import get_settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = get_settings()
-    settings.validate_secrets()
-    initialize_db(settings)
     async with AsyncExitStack() as services:
+        services.enter_context(compose_credentials())
+        settings = get_settings()
+        settings.validate_secrets()
+        initialize_db(settings)
         app.state.master = MasterBot(settings)
         services.push_async_callback(run_in_threadpool, app.state.master.shutdown)
         app.state.manager = BotManager(settings)

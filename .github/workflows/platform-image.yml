@@ -1,0 +1,85 @@
+name: Publish platform image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/platform-image.yml
+      - .dockerignore
+      - Dockerfile
+      - docker-compose.oneclick.yml
+      - requirements.txt
+      - main.py
+      - platform_app/**
+      - src/**
+      - db_migrate/**
+      - locale/**
+      - web/**
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: platform-image
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Validate standalone Compose file
+        env:
+          PUBLIC_HOSTNAME: panel.example.org
+        run: |
+          docker compose -f docker-compose.oneclick.yml config --quiet
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build both architectures and push the revision tag
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: VERSION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+      - name: Check the published image before updating latest
+        env:
+          PUBLIC_HOSTNAME: localhost
+          BF_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
+          COMPOSE_FILE: docker-compose.oneclick.yml
+        run: |
+          docker compose up -d --wait --wait-timeout 120
+          curl -kfsS --retry 8 --retry-all-errors --retry-delay 2 https://localhost/api/auth/public-config >/dev/null
+          docker compose exec -T betterforward-platform python - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+          folder = Path(os.environ['BF_SECRETS_DIR'])
+          password = (folder / 'initial-admin-password').read_text().strip()
+          assert password and (folder / 'master.key').read_bytes() != (folder / 'jwt.key').read_bytes()
+          req = urllib.request.Request('http://127.0.0.1:8080/api/auth/login',
+              data=json.dumps({'username': 'admin', 'password': password}).encode(),
+              headers={'Content-Type': 'application/json'})
+          with urllib.request.urlopen(req, timeout=10) as response:
+              assert json.load(response)['user']['role'] == 'admin'
+          PY
+          docker compose down -v
+          docker buildx imagetools create --tag "$IMAGE:latest" "$BF_IMAGE"

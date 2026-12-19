@@ -29,6 +29,7 @@ docs
 **/id_ed25519*
 **/spam_keywords.json
 dns
+keys
 backups
 caddy_data
 caddy_config

@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from platform_app.compose_secrets import key_value
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -35,8 +37,8 @@ def get_settings() -> Settings:
     """Read settings at call time so tests and app factories can isolate environments."""
     return Settings(
         public_base_url=os.getenv("PUBLIC_BASE_URL", "http://localhost:8080").rstrip("/"),
-        master_encryption_key=os.getenv("MASTER_ENCRYPTION_KEY"),
-        jwt_secret_key=os.getenv("JWT_SECRET_KEY"),
+        master_encryption_key=key_value("MASTER_ENCRYPTION_KEY"),
+        jwt_secret_key=key_value("JWT_SECRET_KEY"),
         master_bot_token=os.getenv("MASTER_BOT_TOKEN") or None,
         data_dir=Path(os.getenv("DATA_DIR", "./data")).expanduser().resolve(),
         admin_init_username=os.getenv("ADMIN_INIT_USERNAME", "admin"),

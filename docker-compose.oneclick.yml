@@ -1,0 +1,55 @@
+# 在空目录中使用。只需指定域名，首次启动会在 ./keys 生成密钥和管理员初始密码。
+# PUBLIC_HOSTNAME=bot.example.com docker compose -f docker-compose.oneclick.yml up -d --wait
+# 私有镜像首次拉取前需登录 ghcr.io。管理面板可直接设置下列同名环境变量。
+name: betterforward-oneclick
+
+services:
+  betterforward-platform:
+    image: "${BF_IMAGE:-ghcr.io/qcgz10086/betterforward-platform:latest}"
+    restart: unless-stopped
+    environment:
+      PUBLIC_BASE_URL: "https://${PUBLIC_HOSTNAME:?请设置 PUBLIC_HOSTNAME，例如 bot.example.com，不带 https://}"
+      MASTER_BOT_TOKEN: "${MASTER_BOT_TOKEN:-}"
+      ADMIN_INIT_USERNAME: "${ADMIN_INIT_USERNAME:-admin}"
+      ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-}"
+      DEFAULT_REGISTRATION_MODE: "invite_only"
+      DATA_DIR: /app/data
+      BF_SECRETS_DIR: /run/betterforward-keys
+    volumes:
+      - ./data:/app/data
+      - ./keys:/run/betterforward-keys
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/auth/public-config', timeout=4).close()"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 45s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "8m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command:
+      - caddy
+      - reverse-proxy
+      - --from
+      - "https://${PUBLIC_HOSTNAME:?请设置 PUBLIC_HOSTNAME}"
+      - --to
+      - http://betterforward-platform:8080
+    depends_on:
+      - betterforward-platform
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -34,6 +34,7 @@ spam_keywords.json
 /migration/
 /restored-data/
 /dns/
+/keys/
 /backups/
 /caddy_data/
 /caddy_config/

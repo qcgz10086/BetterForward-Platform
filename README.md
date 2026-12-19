@@ -13,7 +13,23 @@
 - **人机验证**：支持数学题、按钮、表情、自定义问答、贴纸和 TGuard。可组合启用并设置验证有效期。
 - **数据迁移**：支持导入原版单机数据、下载单机器人或整站加密备份，以及恢复到新平台。
 
-## 使用 Docker Compose 部署
+## 单文件一键部署（推荐）
+
+下载 [docker-compose.oneclick.yml](docker-compose.oneclick.yml)，放进服务器的空目录。使用 Docker Compose v2.20 或更高版本，将域名解析到服务器并开放 TCP 80 和 443 端口。平台使用预构建镜像，Caddy 自动申请和续期 HTTPS 证书。
+
+如果镜像是私有的，先执行 `docker login ghcr.io -u 你的GitHub用户名`。在密码提示处粘贴具有 `read:packages` 权限的 GitHub 经典个人访问令牌。账号需要有该镜像的读取权限。
+
+将下面的域名改成自己的域名，在文件所在目录执行：
+
+```sh
+PUBLIC_HOSTNAME=bot.example.com docker compose -f docker-compose.oneclick.yml up -d --wait
+```
+
+首次启动后，执行 `sudo cat ./keys/initial-admin-password` 查看随机密码，用 `admin` 登录自己的 HTTPS 地址，再到“个人中心”更改密码。需要母机器人时，按[配置和更新说明](docs/README_MULTIUSER.md#单文件部署)填写 `MASTER_BOT_TOKEN`。
+
+保留启动目录中的 `data/` 和 `keys/`。迁移时需要原 `keys/master.key` 解密机器人 Token。
+
+## 使用源码构建部署
 
 准备好 Docker、Compose 和指向服务器的域名，确保服务器可接收 80 和 443 端口的请求。在项目根目录复制配置模板：
 

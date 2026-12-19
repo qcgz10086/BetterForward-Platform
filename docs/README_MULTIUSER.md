@@ -2,7 +2,40 @@
 
 BetterForward Platform 为多个 Telegram Bot 提供同源 Web 控制台和 Telegram Mini App。每个托管 Bot 使用独立的 storage.db、缓存目录和垃圾词文件，平台账户与 Bot 元数据存放在中心 platform.db。运行时只需要一个 Python 容器和本地磁盘，不依赖 PostgreSQL、MySQL、Redis 或 Celery。
 
-## 环境变量
+## 单文件部署
+
+在新服务器上安装 Docker 和 Compose v2.20 以上版本。下载 [docker-compose.oneclick.yml](../docker-compose.oneclick.yml) 到独立目录。将域名解析到该服务器，确保 TCP 80 和 443 可用。若有其他服务已占用这两个端口，请先安排反向代理。平台容器使用内部端口 8080。
+
+镜像托管在 GitHub Container Registry。使用私有镜像时，用有读取权限的账号运行 `docker login ghcr.io -u 你的GitHub用户名`，在密码提示处输入带有 `read:packages` 权限的 GitHub 经典个人访问令牌。只在 Docker 登录时使用该令牌。
+
+**快速启动：** 在 Linux 的部署目录里执行以下命令，将 `bot.example.com` 换成实际域名。只填域名，不带协议、端口或路径。
+
+```sh
+PUBLIC_HOSTNAME=bot.example.com docker compose -f docker-compose.oneclick.yml up -d --wait
+sudo cat ./keys/initial-admin-password
+```
+
+用 `admin` 和显示的初始密码登录 HTTPS 控制台。更改密码后可删除 `keys/initial-admin-password`。该文件只记录首次生成的密码，重建容器不会重置管理员密码。确认域名证书已签发后，再在平台接入转发机器人。
+
+**长期运行或使用面板：** 通过面板的环境变量，或在部署目录创建仅自己可读的 `.env`，持久保存以下配置。填好后每次启动或更新只需执行下一段命令。使用面板时，将 YAML 的内容粘贴到 Compose 编辑器并在镜像仓库中配置 GHCR 登录信息。
+
+| 变量 | 用途 |
+| --- | --- |
+| `PUBLIC_HOSTNAME` | 必填，例如 `bot.example.com`。自动生成平台地址和 Webhook 地址。 |
+| `MASTER_BOT_TOKEN` | 可选。填入母机器人的 Token 后启用 Telegram 登录、菜单和通知。转发机器人在控制台单独接入。 |
+| `ADMIN_INIT_USERNAME` | 初始管理员账号，默认 `admin`。 |
+| `ADMIN_INIT_PASSWORD` | 仅首次创建账户使用。留空自动生成，手动设置时不会生成密码文件。 |
+| `BF_IMAGE` | 可选。可固定为仓库镜像的完整提交编号标签，或改用自己的镜像。 |
+
+```sh
+docker compose -f docker-compose.oneclick.yml up -d --pull always --wait
+```
+
+如果只在命令行指定域名，每次调用 Compose 都要给出同一 `PUBLIC_HOSTNAME`。不要在已有生产站点旁使用相同机器人 Token 试运行第二套平台，否则 Telegram 会把消息投递到新站。
+
+**数据与恢复：** 数据库保存在 `./data`。首次启动自动生成 `./keys/master.key` 和 `./keys/jwt.key`，分别用于机器人 Token 加密和登录签名。单独备份 `keys/` 及自建的 `.env`，整站备份文件不含这些密钥。使用已有数据库时，先放回原密钥再启动。除部署方式注明的差异外，以下机器人设置和控制台操作通用。
+
+## 源码部署环境变量
 
 将 `.env.example` 复制为 `.env` 后，按部署环境填写配置。首次启动前请替换示例域名、两项密钥和管理员密码。
 
@@ -37,7 +70,7 @@ BetterForward Platform 为多个 Telegram Bot 提供同源 Web 控制台和 Tele
 
 “系统设置”展示运行状态和等待处理的消息数。在这里可修改注册模式和新用户的默认托管数量上限。调整已有账户的配额请使用“用户管理”。
 
-## Docker Compose 部署
+## 从源码使用 Docker Compose 部署
 
 Windows PowerShell：
 
@@ -106,7 +139,7 @@ Caddy 会监听 80/443 并自动申请证书。平台 API、Web 控制台和 Tel
 如果备份期间新增、删除、暂停机器人，或更换 Token 等连接设置，平台在导出结束时会核对清单。收到变动提示后，请等修改完成再下载。
 
 1. 管理员在“系统设置 → 整站备份与迁移”下载整站备份。文件包含平台账号、Telegram 绑定、邀请码、系统设置、加密后的托管 Bot Token 和全部机器人数据。单个数据库上限 8 GiB，每个垃圾词文件上限 2 MiB。平台库和各机器人库依次取快照，正式迁移时先暂停外部写入、等待队列清空，导出最后一份备份并停止旧服务。
-2. 单独保管旧站 `.env`。新服务器使用相同版本的程序、原 `MASTER_ENCRYPTION_KEY` 和母机器人 Token，配置 `JWT_SECRET_KEY`、`PUBLIC_BASE_URL` 和 `PUBLIC_HOSTNAME`。换域名时同步更新 DNS 和 BotFather 的登录域名。恢复命令会检查主密钥、数据库完整性、机器人身份和群绑定，只写入新的目标目录。
+2. 单独保管旧站 `.env`。新服务器使用相同版本的程序、原 `MASTER_ENCRYPTION_KEY` 和母机器人 Token，配置 `JWT_SECRET_KEY`、`PUBLIC_BASE_URL` 和 `PUBLIC_HOSTNAME`。单文件版将原 `keys/` 复制到新部署目录，设置 `PUBLIC_HOSTNAME` 和原母机器人 Token。换域名时同步更新 DNS 和 BotFather 的登录域名。恢复命令会检查主密钥、数据库完整性、机器人身份和群绑定，只写入新的目标目录。
 3. 在新服务器的项目目录新建 `migration` 文件夹，把整站备份放入并命名为 `platform.bfb`。Docker Compose 部署可执行以下命令，按提示输入备份密码：
 
     ```sh
@@ -114,9 +147,15 @@ Caddy 会监听 80/443 并自动申请证书。平台 API、Web 控制台和 Tel
     docker compose run --rm --no-deps -v "$PWD/migration:/migration" betterforward-platform python -m platform_app.backup /migration/platform.bfb /migration/restored-data
     ```
 
+    单文件版请改用以下命令，在部署目录的 `.env` 中配置域名，或提前导出 `PUBLIC_HOSTNAME`：
+
+    ```sh
+    docker compose -f docker-compose.oneclick.yml run --rm --no-deps -v "$PWD/migration:/migration" betterforward-platform python -m platform_app.backup /migration/platform.bfb /migration/restored-data
+    ```
+
     直接运行 Python 时，先在当前进程环境中设置原 `MASTER_ENCRYPTION_KEY`，在项目根目录运行 `python -m platform_app.backup migration/platform.bfb migration/restored-data`。
 
-4. 恢复成功后，将新机 Compose 文件中平台的挂载改为 `./migration/restored-data:/app/data`，再执行 `docker compose up -d`。直接部署则将 `DATA_DIR` 指向恢复目录。确认用户可登录、机器人运行状态与原站一致、Webhook 指向新域名，再恢复流量。整站恢复会保留暂停状态，手动暂停过的机器人需要手动启动。
+4. 恢复成功后，将新机 Compose 文件中平台的挂载改为 `./migration/restored-data:/app/data`。单文件版运行 `docker compose -f docker-compose.oneclick.yml up -d --wait`，源码版运行 `docker compose up -d`。直接部署则将 `DATA_DIR` 指向恢复目录。确认用户可登录、机器人运行状态与原站一致、Webhook 指向新域名，再恢复流量。整站恢复会保留暂停状态，手动暂停过的机器人需要手动启动。
 
 ## 配置回复、垃圾词和广播
 
