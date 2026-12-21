@@ -15,6 +15,7 @@ import uuid
 from fastapi import HTTPException
 from telebot import TeleBot
 
+from platform_app.ai import assistant, load_ai
 from platform_app.db import connection
 from platform_app.broadcasts import BroadcastService
 from platform_app.dispatcher import MultiBotDispatcher
@@ -302,6 +303,8 @@ class BotManager:
                     tg_api_url=row["tg_api_url"], mode="webhook", dispatcher=self.dispatcher,
                     bot_id=bot_id, skip_startup_notify=True)
                 instance.admin_handler.hosted_broadcast = self.broadcasts.submit_from_chat
+                config, encrypted_key, _ = load_ai(bot_id)
+                instance.message_handler.ai = assistant(config, encrypted_key)
                 self.instances[bot_id] = instance
                 self._activate(row)
             except (Exception, SystemExit) as exc:

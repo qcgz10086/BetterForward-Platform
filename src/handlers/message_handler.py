@@ -1,5 +1,7 @@
 """Message handling module."""
 
+import html
+from threading import BoundedSemaphore
 import time
 
 import pytz
@@ -19,7 +21,7 @@ from src.utils.helpers import (
     to_html,
 )
 from src.utils.message_permissions import classify_message_permissions
-from src.utils.message_split import split_caption, split_html_text
+from src.utils.message_split import MAX_CAPTION_LENGTH, MAX_MESSAGE_LENGTH, split_caption, split_html_text
 from src.utils.stats import record_incoming, record_outgoing
 
 
@@ -49,6 +51,9 @@ class MessageHandler:
         self.spam_detector_manager = spam_detector_manager
         self.bot_instance = bot_instance
         self.permission_manager = permission_manager or getattr(bot_instance, "permission_manager", None)
+        self.ai = None
+        # The limit belongs to the running bot, even while its AI settings change.
+        self.ai_slots = BoundedSemaphore(2)
         self.reaction_ack = reaction_ack
         self.captcha_manager.on_verified = self._replay_verified_messages
 
@@ -100,9 +105,7 @@ class MessageHandler:
         """Handle messages from users."""
         start_time = time.time()
 
-        logger.info(
-            _("Received message from {}, content: {}, type: {}").format(
-                message.from_user.id, message.text, message.content_type))
+        logger.info('Received %s from user %s', message.content_type, message.from_user.id)
 
         # Ban first: never start or complete captcha / TGuard for blocked users.
         if self._reject_blocked_user(message, cursor, start_time):
@@ -122,102 +125,13 @@ class MessageHandler:
                 message.from_user.id, ", ".join(denied_permissions), processing_time))
             return
 
-        # Check for spam using detector manager
-        is_spam_detected = False
-        spam_info = None
-
-        if self.spam_detector_manager:
-            is_spam_detected, spam_info = self.spam_detector_manager.detect_spam(message)
-
-            if is_spam_detected:
-                # Get spam topic ID from cache
-                spam_topic_id = self.cache.get("spam_topic_id")
-                if spam_topic_id is None:
-                    # Fallback to main topic if spam topic not configured
-                    spam_topic_id = None
-                    logger.warning(_("Spam topic not configured, using main topic"))
-
-                # Forward directly to spam topic without creating user thread
-                try:
-                    fwd_msgs = self._send_message_by_type(message, msg_text, msg_caption,
-                                                          self.group_id, spam_topic_id, None, silent=True)
-
-                    # Build alert message based on detection info
-                    alert_msg = f"🚫 {_('[Spam Detected]')}\n"
-                    alert_msg += f"{_('User ID')}: {message.from_user.id}\n"
-
-                    if spam_info:
-                        if "detector" in spam_info:
-                            alert_msg += f"{_('Detector')}: {spam_info['detector']}\n"
-                        if "method" in spam_info:
-                            alert_msg += f"{_('Method')}: {spam_info['method']}\n"
-                        if "matched" in spam_info:
-                            alert_msg += f"{_('Matched')}: {spam_info['matched']}\n"
-                        if "confidence" in spam_info:
-                            alert_msg += f"{_('Confidence')}: {spam_info['confidence']:.2%}\n"
-
-                    self.bot.send_message(
-                        self.group_id,
-                        alert_msg,
-                        message_thread_id=spam_topic_id,
-                        reply_to_message_id=fwd_msgs[0].message_id,
-                        disable_notification=True
-                    )
-                except (PartialSendError, ApiTelegramException) as e:
-                    api_error = e.cause if isinstance(e, PartialSendError) else e
-                    # If spam topic not found, try to recreate it
-                    if self._is_topic_missing_error(api_error):
-                        logger.warning(_("Spam topic not found, attempting to recreate..."))
-                        if self.bot_instance:
-                            try:
-                                self.bot_instance._create_spam_topic()
-                                spam_topic_id = self.cache.get("spam_topic_id")
-                                logger.info(_("Spam topic recreated, retrying message forward..."))
-
-                                # Retry forwarding
-                                fwd_msgs = self._send_message_by_type(message, msg_text, msg_caption,
-                                                                      self.group_id, spam_topic_id, None, silent=True)
-
-                                # Build and send alert message
-                                alert_msg = f"🚫 {_('[Spam Detected]')}\n"
-                                alert_msg += f"{_('User ID')}: {message.from_user.id}\n"
-                                if spam_info:
-                                    if "detector" in spam_info:
-                                        alert_msg += f"{_('Detector')}: {spam_info['detector']}\n"
-                                    if "method" in spam_info:
-                                        alert_msg += f"{_('Method')}: {spam_info['method']}\n"
-                                    if "matched" in spam_info:
-                                        alert_msg += f"{_('Matched')}: {spam_info['matched']}\n"
-
-                                self.bot.send_message(
-                                    self.group_id,
-                                    alert_msg,
-                                    message_thread_id=spam_topic_id,
-                                    reply_to_message_id=fwd_msgs[0].message_id,
-                                    disable_notification=True
-                                )
-                            except Exception as retry_error:
-                                logger.error(
-                                    _("Failed to recreate spam topic and forward message: {}").format(str(retry_error)))
-                                # Fallback to main topic
-                                self.bot.send_message(
-                                    self.group_id,
-                                    f"⚠️ {_('[Spam - Topic Error]')}\n{_('User ID')}: {message.from_user.id}",
-                                    message_thread_id=None,
-                                    disable_notification=True
-                                )
-                        else:
-                            logger.error(_("Cannot recreate spam topic: bot instance not available"))
-                    else:
-                        logger.error(_("Failed to forward spam message: {}").format(str(api_error)))
-
-                # Log processing time
-                processing_time = (time.time() - start_time) * 1000
-                logger.info(_("Spam message from user {} processed in {:.2f}ms (matched: {})").format(
-                    message.from_user.id, processing_time, (spam_info or {}).get('matched', 'unknown')))
-
-                # Done, return early
-                return
+        prepared = self.prepare_forward(message, message.from_user.id, True, cursor)
+        if prepared is None:
+            return
+        translation, spam_info, language = prepared
+        if spam_info is not None:
+            self.forward_spam(message, msg_text, msg_caption, spam_info, start_time)
+            return
 
         # Auto response
         auto_response = self._handle_auto_response(message, db)
@@ -227,10 +141,23 @@ class MessageHandler:
         if thread_id is None:
             return
 
+        # Keep the original delivery independent of any extra translation messages.
+        # Telegram's copyMessage on verification replay also needs a separate reply.
+        limit = MAX_MESSAGE_LENGTH if msg_text else MAX_CAPTION_LENGTH
+        if (translation and not getattr(message, '_verification_replay', False)
+                and len(msg_text or msg_caption or '') + 2 + len(translation) <= limit):
+            msg_text, msg_caption = self.append_translation(msg_text, msg_caption, translation)
+            translation = None
+
         # Forward the message (may recreate topic and return a new thread_id)
         fwd_msg, thread_id = self._forward_to_group(message, msg_text, msg_caption, thread_id, cursor, db)
         if fwd_msg is None:
             return
+
+        if language:
+            self.remember_language(message, language)
+        if translation:
+            self._send_translation_reply(cursor, message.message_id, thread_id, fwd_msg.message_id, translation)
 
         record_incoming(cursor, message.from_user.id, self._time_zone(),
                         getattr(message.from_user, "language_code", None))
@@ -245,6 +172,107 @@ class MessageHandler:
         processing_time = (time.time() - start_time) * 1000  # Convert to milliseconds
         logger.info(_("Message from user {} processed in {:.2f}ms").format(
             message.from_user.id, processing_time))
+
+    def _send_translation_reply(self, cursor, received_id, thread_id, reply_id, translation):
+        for chunk in split_html_text(translation):
+            try:
+                sent = self.bot.send_message(chat_id=self.group_id, text=chunk, message_thread_id=thread_id,
+                                             parse_mode='HTML', disable_notification=True,
+                                             **self._reply_send_kwargs(reply_id))
+            except (ApiException, RequestException) as exc:
+                if getattr(exc, 'error_code', None) == 401:
+                    raise
+                logger.warning('Could not send all translation chunks for message %s', received_id)
+                break
+            self._store_forward_mappings(cursor, received_id, [sent], thread_id, False)
+            reply_id = None
+
+    def remember_language(self, message, language):
+        """An edit to an older message must not change the current reply language."""
+        key = f'ai_language_{message.from_user.id}'
+        previous = self.cache.get(key)
+        if not isinstance(previous, tuple) or message.message_id >= previous[0]:
+            self.cache.set(key, (message.message_id, language), expire=30 * 86400)
+
+    @staticmethod
+    def append_translation(text, caption, translation):
+        if text:
+            return f'{text}\n\n{translation}', caption
+        return text, f'{caption}\n\n{translation}'
+
+    def prepare_forward(self, message, user_id, incoming, cursor):
+        """Apply local filters first. Return None if access was revoked during the AI request."""
+        if incoming and self.spam_detector_manager:
+            detected, info = self.spam_detector_manager.detect_spam(message)
+            if detected:
+                return None, info or {}, None
+        ai = self.ai
+        if ai is None or not self.ai_slots.acquire(blocking=False):
+            return None, None, None
+        try:
+            translation, spam, language = ai.process(message, user_id, incoming, self.cache, cursor)
+        finally:
+            self.ai_slots.release()
+        # A slow provider leaves time for the operator to ban a visitor or revoke media access.
+        if incoming and (is_user_blocked(cursor, user_id) or self._get_denied_permissions(message)):
+            return None
+        if self.ai is not ai:
+            return None, None, None
+        return (f'🌐 {html.escape(translation)}' if translation else None), spam, language
+
+    def forward_spam(self, message, msg_text, msg_caption, spam_info, start_time):
+        # Get spam topic ID from cache
+        spam_topic_id = self.cache.get("spam_topic_id")
+        if spam_topic_id is None:
+            # Fallback to main topic if spam topic not configured
+            spam_topic_id = None
+            logger.warning(_("Spam topic not configured, using main topic"))
+
+        def send_to_topic(topic_id):
+            forwarded = self._send_message_by_type(
+                message, msg_text, msg_caption, self.group_id, topic_id, None, silent=True)
+            lines = [f"🚫 {_('[Spam Detected]')}", f"{_('User ID')}: {message.from_user.id}"]
+            for key, label in [('detector', _('Detector')), ('method', _('Method')), ('matched', _('Matched'))]:
+                if key in spam_info:
+                    lines.append(f"{label}: {spam_info[key]}")
+            if 'confidence' in spam_info:
+                lines.append(f"{_('Confidence')}: {spam_info['confidence']:.2%}")
+            self.bot.send_message(self.group_id, "\n".join(lines), message_thread_id=topic_id,
+                                  reply_to_message_id=forwarded[0].message_id, disable_notification=True)
+
+        try:
+            send_to_topic(spam_topic_id)
+        except (PartialSendError, ApiTelegramException) as e:
+            api_error = e.cause if isinstance(e, PartialSendError) else e
+            # If spam topic not found, try to recreate it
+            if self._is_topic_missing_error(api_error):
+                logger.warning(_("Spam topic not found, attempting to recreate..."))
+                if self.bot_instance:
+                    try:
+                        self.bot_instance._create_spam_topic()
+                        spam_topic_id = self.cache.get("spam_topic_id")
+                        logger.info(_("Spam topic recreated, retrying message forward..."))
+
+                        send_to_topic(spam_topic_id)
+                    except Exception as retry_error:
+                        logger.error(
+                            _("Failed to recreate spam topic and forward message: {}").format(str(retry_error)))
+                        # Fallback to main topic
+                        self.bot.send_message(
+                            self.group_id,
+                            f"⚠️ {_('[Spam - Topic Error]')}\n{_('User ID')}: {message.from_user.id}",
+                            message_thread_id=None,
+                            disable_notification=True
+                        )
+                else:
+                    logger.error(_("Cannot recreate spam topic: bot instance not available"))
+            else:
+                logger.error(_("Failed to forward spam message: {}").format(str(api_error)))
+
+        # Log processing time
+        processing_time = (time.time() - start_time) * 1000
+        logger.info(_("Spam message from user {} processed in {:.2f}ms (matched: {})").format(
+            message.from_user.id, processing_time, (spam_info or {}).get('matched', 'unknown')))
 
     def _get_denied_permissions(self, message: Message) -> list[str]:
         """Return required permission keys denied for this user."""
@@ -588,6 +616,9 @@ class MessageHandler:
         if user_id is not None:
             self.cache.set(f"threadid_{message.message_thread_id}_userid", user_id)
             reply_id = self._get_reply_id(message, message.message_thread_id, cursor, in_group=True)
+            translation, _spam, _language = self.prepare_forward(message, user_id, False, cursor)
+            if translation:
+                msg_text, msg_caption = self.append_translation(msg_text, msg_caption, translation)
 
             try:
                 fwd_msgs = self._send_message_by_type(message, msg_text, msg_caption,

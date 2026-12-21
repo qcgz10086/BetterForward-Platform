@@ -53,6 +53,8 @@ def seed(api):
 
 def test_online_bot_backup_restores_committed_wal_and_history(api, monkeypatch, tmp_path):
     bot = seed(api)
+    api.put('/api/bots/1/ai', json={'revision': 0, 'config': {'translation': True},
+                                   'api_key': 'test-key-not-exported'}).raise_for_status()
     live = api.app.state.manager.instances[1]
     with closing(live.database.get_connection()) as c:
         c.execute('PRAGMA wal_autocheckpoint=0')
@@ -77,6 +79,8 @@ def test_online_bot_backup_restores_committed_wal_and_history(api, monkeypatch, 
         row = restored.json()
         assert row['language'] == 'ja_JP' and row['group_id'] == bot['group_id'] and row['status'] == 'running'
         assert row['bot_uid'] != bot['bot_uid']
+        ai = target.get('/api/bots/1/ai').raise_for_status().json()
+        assert ai['revision'] == 0 and not ai['has_key'] and not ai['config']['translation']
         config = target.get('/api/bots/1/general').json()
         assert config['default_message'] == 'private-greeting' and config['tguard_api_key'] == 'test-sensitive-key'
         assert target.get('/api/bots/1/captcha').json()['qa'][0]['answers'] == ['Hi', 'Hello']
@@ -193,11 +197,14 @@ def test_unreadable_keyword_file_prevents_takeover_and_export(api, monkeypatch):
     assert 'kept' in words.read_text(encoding='utf-16')
 
 
-@pytest.mark.parametrize('change', ['pause', 'rotate', 'add'])
+@pytest.mark.parametrize('change', ['pause', 'rotate', 'add', 'ai_clear'])
 def test_platform_rejects_catalog_change_during_export(api, monkeypatch, change):
     from platform_app import backup
 
     create_bot(api)
+    if change == 'ai_clear':
+        api.put('/api/bots/1/ai', json={'revision': 0, 'config': {'translation': True},
+                                       'api_key': 'previous-test-key'}).raise_for_status()
     original = backup._bot_entry
 
     def while_exporting(*args):
@@ -206,6 +213,8 @@ def test_platform_rejects_catalog_change_during_export(api, monkeypatch, change)
             api.post('/api/bots/1/toggle', json={'enabled': False}).raise_for_status()
         elif change == 'rotate':
             api.put('/api/bots/1', json={'token': '900001:VALID_REPLACEMENT'}).raise_for_status()
+        elif change == 'ai_clear':
+            api.put('/api/bots/1/ai', json={'revision': 1, 'config': {}, 'clear_key': True}).raise_for_status()
         else:
             api.post('/api/bots', json={'token': '900002:OTHER_BOT'}).raise_for_status()
         return entry
@@ -304,6 +313,8 @@ def test_whole_platform_restores_into_new_directory_only(api, monkeypatch, tmp_p
     from platform_app.backup import restore_platform, BackupError
 
     seed(api)
+    api.put('/api/bots/1/ai', json={'revision': 0, 'config': {'moderation': True, 'threshold': 73},
+                                   'api_key': 'test-ai-backup-key'}).raise_for_status()
     api.post('/api/bots', json={'token': '900002:OTHER_BOT'}).raise_for_status()
     api.post('/api/bots/2/toggle', json={'enabled': False}).raise_for_status()
     api.post('/api/admin/invites', json={'max_uses': 3}).raise_for_status()
@@ -344,3 +355,6 @@ def test_whole_platform_restores_into_new_directory_only(api, monkeypatch, tmp_p
         assert rows == {1: 'running', 2: 'stopped'}
         assert target.get('/api/bots/1/spam-keywords').json() == ['迁移', 'keyword,one']
         assert target.get('/api/bots/1/captcha').json()['captcha_verification_days'] == 7
+        runtime = target.app.state.manager.instances[1].message_handler.ai
+        assert runtime.key == 'test-ai-backup-key' and runtime.config.threshold == 73
+        assert 'test-ai-backup-key' not in target.get('/api/bots/1/ai').text

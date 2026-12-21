@@ -1,11 +1,24 @@
 """Tests for Telegram text splitting helpers."""
 
+import html
+
+import pytest
+
 from src.utils.message_split import MAX_CAPTION_LENGTH, split_caption, split_html_text
 
 
 def test_short_text_is_not_split():
     assert split_html_text("hello") == ["hello"]
     assert split_html_text(None) == [""]
+
+
+@pytest.mark.parametrize('limit', [1024, 4096])
+def test_translation_marker_and_escaped_characters_survive_split(limit):
+    for entity in ['&amp;', '&lt;', '&gt;', '&quot;', '&#x27;', '&#39;']:
+        text = 'hello\n\n🌐 ' + '中' * (limit - 3) + entity + '中文'
+        chunks = split_html_text(text, limit)
+        assert all(len(part) <= limit and part.strip() != '🌐' for part in chunks)
+        assert ''.join(map(html.unescape, chunks)) == html.unescape(text)
 
 
 def test_long_text_splits_under_limit():

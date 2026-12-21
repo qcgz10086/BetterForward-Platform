@@ -13,6 +13,7 @@ services:
     environment:
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
       MASTER_BOT_TOKEN: "${MASTER_BOT_TOKEN:-}"
+      AI_BASE_URLS: "${AI_BASE_URLS:-}"
       ADMIN_INIT_USERNAME: "${ADMIN_INIT_USERNAME:-admin}"
       ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-}"
       DEFAULT_REGISTRATION_MODE: "invite_only"

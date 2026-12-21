@@ -102,8 +102,10 @@ def _snapshot(source, target, limit):
 def _catalog_rows(conn):
     # Compare the actual routing and ownership fields, including same-second changes.
     return conn.execute('''SELECT b.id,b.tg_bot_id,b.group_id,b.language,b.encrypted_token,
-                                  b.bot_uid,b.webhook_secret,b.tg_api_url,b.is_enabled,b.owner_id,u.is_active
-                           FROM tenant_bots b JOIN users u ON u.id=b.owner_id ORDER BY b.id''').fetchall()
+                                  b.bot_uid,b.webhook_secret,b.tg_api_url,b.is_enabled,b.owner_id,u.is_active,
+                                  a.revision
+                           FROM tenant_bots b JOIN users u ON u.id=b.owner_id
+                           LEFT JOIN bot_ai a ON a.bot_id=b.id ORDER BY b.id''').fetchall()
 
 
 def _validate_catalog(conn):

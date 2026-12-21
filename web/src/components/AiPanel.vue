@@ -1,0 +1,134 @@
+<script setup lang="ts">
+import {computed, onMounted, ref} from 'vue'
+import {Languages, ShieldCheck, Save} from 'lucide-vue-next'
+import {api} from '../api/client'
+import {useFeedback} from '../composables/feedback'
+
+interface AiSettings {
+  base_url: string
+  model: string
+  moderation: boolean
+  threshold: number
+  translation: boolean
+  admin_language: string
+  visitor_language: string
+}
+interface Snapshot {config: AiSettings; urls: string[]; has_key: boolean; revision: number; warning: string | null}
+const props = defineProps<{botId: number}>()
+const path = '/api/bots/' + props.botId + '/ai'
+const {busy, error, run} = useFeedback()
+const saved = ref<Snapshot>()
+const form = ref<AiSettings>()
+const key = ref('')
+const clearKey = ref(false)
+const sameService = computed(() => saved.value?.config.base_url === form.value?.base_url)
+const canReuse = computed(() => saved.value?.has_key && !saved.value.warning && sameService.value && !clearKey.value)
+const languages = {zh:'简体中文', 'zh-TW':'繁體中文', en:'英语', ja:'日语', ko:'韩语', ru:'俄语',
+  fr:'法语', de:'德语', es:'西班牙语', pt:'葡萄牙语', it:'意大利语', ar:'阿拉伯语',
+  tr:'土耳其语', th:'泰语', vi:'越南语', id:'印度尼西亚语', hi:'印地语', uk:'乌克兰语'}
+const models: Record<string, string> = {
+  'https://api.openai.com/v1': 'gpt-4o-mini',
+  'https://api.deepseek.com/v1': 'deepseek-chat',
+  'https://openrouter.ai/api/v1': 'openai/gpt-4o-mini'
+}
+function apply(snapshot: Snapshot) {
+  saved.value = snapshot
+  form.value = {...snapshot.config}
+  key.value = ''
+  clearKey.value = false
+}
+function load() {return run(async () => apply(await api<Snapshot>(path)))}
+function changeService() {
+  if (!form.value || !saved.value) return
+  form.value.model = sameService.value ? saved.value.config.model : models[form.value.base_url] || ''
+  key.value = ''
+  clearKey.value = false
+}
+function submit(test: boolean) {
+  return run(async () => {
+    if (!form.value || !saved.value) return
+    if ((test || form.value.moderation || form.value.translation) && !canReuse.value && !key.value.trim()) {
+      throw new Error('请填写当前服务的 API 密钥')
+    }
+    const body = {config: form.value, revision: saved.value.revision, api_key: key.value, clear_key: clearKey.value}
+    if (test) await api(path + '/test', 'POST', body)
+    else apply(await api<Snapshot>(path, 'PUT', body))
+  }, test ? '连接成功，模型已返回有效结果。设置尚未保存。' : 'AI 设置已保存')
+}
+onMounted(load)
+</script>
+
+<template>
+  <form class="stack" @submit.prevent="submit(false)">
+    <div v-if="error" class="notice error row wrap" role="alert">
+      {{ error }} <button type="button" class="btn small" :disabled="busy" @click="load">重新读取</button>
+    </div>
+    <fieldset v-if="form && saved" class="stack ai-fields" :disabled="busy">
+      <div v-if="saved.warning" role="alert" class="notice error">{{ saved.warning }} AI 暂停期间，消息按本地规则处理。</div>
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2>AI 服务</h2><p>仅对当前机器人生效。请选择支持 Chat Completions 和 JSON 输出的模型。</p></div>
+          <button type="button" class="btn" :disabled="clearKey" @click="submit(true)">测试连接</button>
+        </div>
+        <div class="form-grid">
+          <label class="field">服务地址
+            <select v-model="form.base_url" required @change="changeService">
+              <option v-if="!saved.urls.includes(form.base_url)" :value="form.base_url" disabled>原服务已停用，请重新选择</option>
+              <option v-for="url in saved.urls" :key="url" :value="url">{{ url }}</option>
+            </select>
+          </label>
+          <label class="field">模型名称
+            <input v-model.trim="form.model" required maxlength="150" placeholder="填写服务商提供的模型 ID" />
+          </label>
+          <label class="field full">API 密钥
+            <input v-model="key" type="password" autocomplete="new-password" maxlength="1024" :disabled="clearKey"
+                   :placeholder="canReuse ? '已加密保存，留空沿用当前密钥' : '请输入当前服务的密钥'" />
+            <small v-if="!sameService && saved.has_key">切换服务并保存后，原密钥将被移除。</small>
+          </label>
+          <label v-if="saved.has_key && sameService" class="check-field full">
+            <input v-model="clearKey" type="checkbox" @change="key = ''" />保存时移除密钥，请先关闭两项功能
+          </label>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2 class="row"><ShieldCheck :size="18" />智能防广告</h2><p>先检查本地垃圾词，再由模型评分。达到阈值的消息转入垃圾话题，保留访客账号。</p></div>
+          <label class="check-field"><input v-model="form.moderation" type="checkbox" />启用防广告</label>
+        </div>
+        <label v-if="form.moderation" class="field">拦截阈值（1–100）
+          <input v-model.number="form.threshold" type="number" required min="1" max="100" step="1" />
+          <small>默认 90 分。调低阈值会拦截更多消息，也可能增加误判。</small>
+        </label>
+      </section>
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2 class="row"><Languages :size="18" />双向翻译</h2><p>在原文下方附上译文。相同语言、无法识别或服务异常时只转发原文。</p></div>
+          <label class="check-field"><input v-model="form.translation" type="checkbox" />启用翻译</label>
+        </div>
+        <div v-if="form.translation" class="form-grid">
+          <label class="field">访客消息译为
+            <select v-model="form.admin_language">
+              <option v-for="(name, code) in languages" :key="code" :value="code">{{ name }}</option>
+            </select>
+          </label>
+          <label class="field">管理员回复译为
+            <select v-model="form.visitor_language">
+              <option value="auto">自动跟随每位访客的语言</option>
+              <option v-for="(name, code) in languages" :key="code" :value="code">{{ name }}</option>
+            </select>
+          </label>
+        </div>
+      </section>
+      <div class="notice">启用后，所选服务会收到需要处理的消息正文和媒体说明。测试连接只发送示例文本。服务商可能按用量收费。</div>
+      <div class="row"><button class="btn primary" type="submit"><Save :size="15" />保存 AI 设置</button></div>
+    </fieldset>
+    <div v-else-if="busy" class="loading">正在读取 AI 设置…</div>
+  </form>
+</template>
+
+<style scoped>
+.ai-fields {border: 0; padding: 0; margin: 0; min-width: 0}
+.ai-fields .panel-heading {flex-wrap: wrap}
+.ai-fields .panel-heading p {line-height: 1.7}
+.ai-fields .check-field {flex-shrink: 0}
+</style>

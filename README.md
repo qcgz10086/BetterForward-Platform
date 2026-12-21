@@ -31,6 +31,7 @@ services:
     environment:
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
       MASTER_BOT_TOKEN: "${MASTER_BOT_TOKEN:-}"
+      AI_BASE_URLS: "${AI_BASE_URLS:-}"
       ADMIN_INIT_USERNAME: "${ADMIN_INIT_USERNAME:-admin}"
       ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-}"
       DEFAULT_REGISTRATION_MODE: "invite_only"
@@ -110,6 +111,7 @@ docker compose -f docker-compose.oneclick.yml up -d --wait
 | 邀请用户、设置每人可托管的机器人数量 | [用户管理、邀请码与注册策略](docs/README_MULTIUSER.md#管理用户和注册策略) |
 | 设置数学题、按钮、表情、问答、贴纸或 TGuard 验证 | [人机验证与有效期](docs/README_MULTIUSER.md#设置人机验证) |
 | 配置自动回复、快捷模板、垃圾词或广播 | [消息与访客管理](docs/README_MULTIUSER.md#配置回复垃圾词和广播) |
+| 为机器人开启 AI 防广告、双向翻译或测试模型连接 | [AI 防广告与翻译](docs/README_MULTIUSER.md#ai-防广告与翻译) |
 | 更换 Token、切换话题群或排查 Webhook | [连接设置与恢复转发](docs/README_MULTIUSER.md#更新连接和恢复转发) |
 | 导入原版机器人的数据库和垃圾词表 | [从单机版迁移](docs/README_MULTIUSER.md#从单机版迁移) |
 

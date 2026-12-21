@@ -96,11 +96,7 @@ class KeywordSpamDetector(SpamDetectorBase):
             - is_spam: True if spam detected
             - info_dict: {"method": "keyword", "matched": "keyword"}
         """
-        # Only check text messages
-        if not message.text:
-            return False, None
-
-        matched_keyword = self._check_message_text(message.text)
+        matched_keyword = self._check_message_text(message.text or getattr(message, 'caption', None) or '')
 
         if matched_keyword:
             return True, {

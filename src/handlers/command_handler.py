@@ -894,6 +894,21 @@ class CommandHandler:
                 ):
                     return
             topic_id, forwarded_ids, target_chat_id = found
+            text = to_html(message.text, message.entities)
+            caption = to_html(message.caption, getattr(message, "caption_entities", None))
+            language = None
+            if self.message_handler is not None:
+                incoming = message.chat.id != self.group_id
+                user_id = message.chat.id if incoming else target_chat_id
+                prepared = self.message_handler.prepare_forward(message, user_id, incoming, db_cursor)
+                if prepared is None:
+                    return
+                translation, spam, language = prepared
+                if spam is not None:
+                    self.message_handler.forward_spam(message, text, caption, spam, time.time())
+                    return
+                if translation:
+                    text, caption = self.message_handler.append_translation(text, caption, translation)
             edit_time = datetime.now().astimezone(self.time_zone).strftime("%Y-%m-%d %H:%M:%S")
             suffix = html.escape(f"\n\n({_('Edited at')} {edit_time})")
             # Group-side copies live in the user's topic; user-side copies have no thread.
@@ -902,10 +917,9 @@ class CommandHandler:
             try:
                 if message.content_type == "text":
                     text_ids = forwarded_ids
-                    chunks = split_html_text(to_html(message.text, message.entities) + suffix)
+                    chunks = split_html_text(text + suffix)
                 else:
-                    caption, chunks = split_caption(
-                        (to_html(message.caption, getattr(message, "caption_entities", None)) or "") + suffix)
+                    caption, chunks = split_caption((caption or "") + suffix)
                     if (media := self._input_media(message, caption)) is not None:
                         # Covers replaced media as well as caption-only edits.
                         self._edit_ignoring_unmodified(
@@ -920,6 +934,8 @@ class CommandHandler:
                 self._sync_text_chunks(db_cursor, message.message_id, target_chat_id, thread_id,
                                        topic_id, text_ids, chunks, forwarded_ids[-1])
                 db.commit()
+                if language:
+                    self.message_handler.remember_language(message, language)
             except ApiTelegramException as e:
                 logger.error(_("Failed to sync edited message {}: {}").format(message.message_id, e))
 

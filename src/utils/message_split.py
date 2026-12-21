@@ -7,6 +7,7 @@ from telebot.util import MAX_MESSAGE_LENGTH
 MAX_CAPTION_LENGTH = 1024
 
 _TAG_RE = re.compile(r"</?([a-zA-Z0-9]+)(?:\s[^>]*)?>")
+_ENTITY_RE = re.compile(r'&(?:amp|lt|gt|quot|apos|#\d{1,7}|#[xX][0-9a-fA-F]{1,6});')
 _SELF_CLOSING = {"br", "hr", "img"}
 
 
@@ -103,11 +104,14 @@ def split_caption(text: str | None, limit: int = MAX_CAPTION_LENGTH) -> tuple[st
 
 
 def _find_safe_cut(text: str, limit: int) -> int:
-    """Return a cut index in ``(0, limit]`` that avoids splitting HTML tags."""
+    """Avoid splitting Telegram HTML tags and escaped characters across messages."""
     window = text[:limit]
 
     for separator in ("\n", ". ", " "):
         cut = _last_separator_cut(window, separator)
+        # Avoid a separate message for a short label before a long unspaced line.
+        if separator == ' ' and cut is not None and cut <= 2:
+            continue
         if cut is not None and not _is_inside_tag(text, cut):
             return cut
 
@@ -116,6 +120,11 @@ def _find_safe_cut(text: str, limit: int) -> int:
         if tag_start > 0:
             return tag_start
 
+    amp = window.rfind('&', max(0, limit - 10))
+    if amp > 0:
+        entity = _ENTITY_RE.match(text, amp)
+        if entity and limit < entity.end():
+            return amp
     return limit
 
 

@@ -52,6 +52,12 @@ CREATE TABLE IF NOT EXISTS tenant_bots (
     updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tenant_bots_owner ON tenant_bots(owner_id);
+CREATE TABLE IF NOT EXISTS bot_ai (
+    bot_id INTEGER PRIMARY KEY REFERENCES tenant_bots(id) ON DELETE CASCADE,
+    config TEXT NOT NULL,
+    encrypted_key TEXT,
+    revision INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS candidate_groups (
     bot_id INTEGER NOT NULL REFERENCES tenant_bots(id) ON DELETE CASCADE,
     chat_id INTEGER NOT NULL,

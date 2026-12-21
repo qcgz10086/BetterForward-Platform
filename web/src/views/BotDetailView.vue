@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Activity, Ban, ChevronDown, Save, Send, ShieldCheck, SlidersHorizontal, Users } from 'lucide-vue-next'
+import { Activity, Ban, ChevronDown, Languages, Save, Send, ShieldCheck, SlidersHorizontal, Users } from 'lucide-vue-next'
 import { api } from '../api/client'
 import { useFeedback } from '../composables/feedback'
+import AiPanel from '../components/AiPanel.vue'
 import ReplyPanel from '../components/ReplyPanel.vue'
 import KeywordPanel from '../components/KeywordPanel.vue'
 import MessageTrend from '../components/MessageTrend.vue'
@@ -26,7 +27,7 @@ const permissions = reactive<any>({defaults: {}, permission_restricted_reply_ena
 const broadcastTask = ref<BroadcastTask>()
 const timeZones = computed(() => [...new Set(['Asia/Shanghai', 'Asia/Tokyo', 'UTC', 'Europe/London', 'America/New_York',
   general.time_zone || 'UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])])])
-const tabs = [{key: 'stats', label: '数据概览', icon: Activity}, {key: 'general', label: '基础与欢迎语', icon: SlidersHorizontal}, {key: 'captcha', label: '人机验证', icon: ShieldCheck}, {key: 'auto', label: '自动回复', icon: ChevronDown}, {key: 'templates', label: '快捷模板', icon: Send}, {key: 'permissions', label: '内容权限与反垃圾', icon: Ban}, {key: 'visitors', label: '访客与广播', icon: Users}]
+const tabs = [{key: 'stats', label: '数据概览', icon: Activity}, {key: 'general', label: '基础与欢迎语', icon: SlidersHorizontal}, {key: 'captcha', label: '人机验证', icon: ShieldCheck}, {key: 'auto', label: '自动回复', icon: ChevronDown}, {key: 'templates', label: '快捷模板', icon: Send}, {key: 'permissions', label: '内容权限与反垃圾', icon: Ban}, {key: 'ai', label: 'AI 防广告与翻译', icon: Languages}, {key: 'visitors', label: '访客与广播', icon: Users}]
 const base = computed(() => '/api/bots/' + route.params.id)
 async function loadBot() {const result = await api<Bot>(base.value); bot.value = result; stats.value = result.stats}
 async function loadTab() {
@@ -111,6 +112,7 @@ watch(() => route.query.tab, async key => {
       </form>
       <KeywordPanel :bot-id="bot.id" />
     </div>
+    <AiPanel v-else-if="active === 'ai'" :key="bot.id" :bot-id="bot.id" />
     <ReplyPanel v-else-if="active === 'auto' || active === 'templates'"
                 :bot-id="bot.id" :key="active" :automatic="active === 'auto'" />
     <template v-else-if="active === 'visitors'">
