@@ -103,7 +103,7 @@ def _catalog_rows(conn):
     # Compare the actual routing and ownership fields, including same-second changes.
     return conn.execute('''SELECT b.id,b.tg_bot_id,b.group_id,b.language,b.encrypted_token,
                                   b.bot_uid,b.webhook_secret,b.tg_api_url,b.is_enabled,b.owner_id,u.is_active,
-                                  a.revision
+                                  a.revision,b.panel_only
                            FROM tenant_bots b JOIN users u ON u.id=b.owner_id
                            LEFT JOIN bot_ai a ON a.bot_id=b.id ORDER BY b.id''').fetchall()
 
@@ -150,7 +150,7 @@ def _bot_entry(manager, bot_id, folder, archive, platform):
     archive.write(copy, prefix + 'storage.db')
     archive.writestr(prefix + 'spam_keywords.json', words)
     copy.unlink()
-    return {key: row[key] for key in ('tg_bot_id', 'tg_bot_username', 'group_id', 'language')}
+    return {key: row[key] for key in ('tg_bot_id', 'tg_bot_username', 'group_id', 'language', 'panel_only')}
 
 
 def create_backup(manager, folder, password, bot_id=None):
@@ -242,7 +242,8 @@ def restore_bot(manager, src, password, token, owner_id, tg_api_url=''):
             if not keywords:
                 raise BackupError('备份缺少垃圾词数据')
         return import_snapshot(manager, owner_id, token, group, language, db, keywords,
-                               expected_tg_id=telegram, tg_api_url=tg_api_url)
+                               expected_tg_id=telegram, tg_api_url=tg_api_url,
+                               panel_only=bool(meta.get('panel_only', False)))
 
 
 def _restore_platform_files(archive, data):

@@ -116,7 +116,7 @@ class Assistant:
     def process(self, message, user_id, incoming, cache, cursor):
         """Return translation, spam details and the language to remember after delivery."""
         original = message.text or message.caption
-        moderate = incoming and self.config.moderation
+        moderate = incoming and self.config.moderation and not getattr(message, '_approved', False)
         if not original or not original.strip() or not (moderate or self.config.translation):
             return None, None, None
         try:

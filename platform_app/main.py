@@ -11,8 +11,9 @@ from starlette.concurrency import run_in_threadpool
 
 from platform_app.compose_secrets import compose_credentials
 from platform_app.db import initialize_db
-from platform_app.routers import admin, ai, auth, backups, bots, bot_config, webhook
+from platform_app.routers import admin, ai, auth, backups, bots, bot_config, inbox, webhook
 from platform_app.bot_manager import BotManager
+from platform_app import verification
 from platform_app.master_bot import MasterBot
 from platform_app.settings import get_settings
 
@@ -50,6 +51,8 @@ def create_app() -> FastAPI:
     app.include_router(bots.router)
     app.include_router(bot_config.router)
     app.include_router(ai.router)
+    app.include_router(inbox.router)
+    app.include_router(verification.router)
     app.include_router(backups.router)
     web_dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     assets = web_dist / "assets"

@@ -165,6 +165,8 @@ def reset_spam_topic(request: Request, bot=Depends(get_owned_bot)):
     with tenant(request.app.state.manager, bot["id"]) as (_, __, instance):
         if not instance:
             raise HTTPException(409, "Start the bot before resetting the spam topic")
+        if not instance.group_id:
+            raise HTTPException(409, '仅面板模式没有垃圾话题')
         if not instance.reset_spam_topic():
             raise HTTPException(502, "Telegram could not create the spam topic")
     return {"ok": True}
@@ -183,7 +185,7 @@ class StickerSettings(BaseModel):
 
 class CaptchaBody(BaseModel):
     expected: dict | None = None
-    methods: list[Literal["math", "button", "emoji", "qa", "sticker", "tguard"]] = []
+    methods: list[Literal["math", "button", "emoji", "qa", "sticker", "tguard", "slider", "turnstile"]] = []
     qa: list[dict] = Field(default_factory=list, max_length=10)
     sticker: StickerSettings = Field(default_factory=StickerSettings)
     captcha_verification_days: int = Field(default=0, ge=0, le=MAX_VERIFICATION_DAYS)
@@ -219,7 +221,8 @@ def save_captcha(body: CaptchaBody, request: Request, bot=Depends(get_owned_bot)
         connection = {f"setting_{key}": settings.get(key) for key in TGUARD_KEYS}
         for method in config["methods"]:
             if not method_configured(config, method, connection):
-                detail = {"qa": "请至少添加一道问答题", "sticker": "请先设置目标贴纸的两个 ID",
+                detail = {"turnstile": "请先设置 TURNSTILE_SITE_KEY 和 TURNSTILE_SECRET_KEY",
+                          "slider": "请配置 PUBLIC_BASE_URL 的 HTTPS 地址", "qa": "请至少添加一道问答题", "sticker": "请先设置目标贴纸的两个 ID",
                           "tguard": "请先在基础与欢迎语中保存 TGuard 地址和密钥"}
                 raise HTTPException(422, detail.get(method, "请补全验证设置"))
         values = {}
@@ -513,7 +516,7 @@ def save_visitor_permissions(tg_uid: int, body: dict, request: Request, bot=Depe
 
 class BroadcastBody(BaseModel):
     text: str = Field(min_length=1, max_length=4096)
-    group_id: int | None = Field(default=None, lt=0, ge=-(2**52))
+    group_id: int | None = Field(default=None, le=0, ge=-(2**52))
     parse_mode: Literal["HTML", "Markdown"] | None = None
     tag_filter: str | None = None
 

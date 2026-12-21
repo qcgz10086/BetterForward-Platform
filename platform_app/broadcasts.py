@@ -40,7 +40,7 @@ class BroadcastService:
     def submit(self, bot_id, body):
         with self.manager.lock(bot_id):
             target = body.get("group_id")
-            if target is not None and self.manager.row(bot_id)["group_id"] != target:
+            if target is not None and (self.manager.row(bot_id)["group_id"] or 0) != target:
                 raise HTTPException(409, "转发群已变更，请刷新页面并重新确认收件人")
             return self._enqueue(bot_id, body)
 

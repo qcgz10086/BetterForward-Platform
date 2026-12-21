@@ -40,6 +40,10 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
   return response.status === 204 ? undefined as T : response.json()
 }
 
+export async function loadPhoto(path: string) {
+  return (await request(path, 'GET')).blob()
+}
+
 export async function downloadBackup(path: string, password: string): Promise<File> {
   const response = await request(path, 'POST', {password})
   const filename = response.headers.get('Content-Disposition')?.match(/filename="?([\w.-]+\.bfb)/i)?.[1]

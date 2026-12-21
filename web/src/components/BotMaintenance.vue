@@ -39,7 +39,7 @@ async function submit() {
   <details ref="panel" class="panel" @toggle="!panel?.open && cancel()">
     <summary>维护与移除</summary>
     <div v-if="!action" class="row wrap mt">
-      <button v-if="bot.status === 'running'" class="btn" :disabled="disabled || busy" @click="action = 'reset'">重建垃圾消息话题</button>
+      <button v-if="bot.group_id && bot.status === 'running'" class="btn" :disabled="disabled || busy" @click="action = 'reset'">重建垃圾消息话题</button>
       <button class="btn danger" :disabled="disabled || busy" @click="action = 'delete'">移除托管</button>
     </div>
     <form v-else class="mt" @submit.prevent="submit">

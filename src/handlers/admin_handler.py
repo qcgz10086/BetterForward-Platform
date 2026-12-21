@@ -804,6 +804,8 @@ class AdminHandler:
             "qa": _("Custom Q&A Captcha"),
             "sticker": _("Sticker Captcha"),
             "tguard": _("TGuard Captcha"),
+            "turnstile": "Cloudflare Turnstile",
+            "slider": "滑块验证",
         }
 
     def _load_captcha_config(self):
@@ -829,6 +831,8 @@ class AdminHandler:
             disable_icon + _("Disable Captcha"),
             callback_data=json.dumps({"action": "toggle_captcha", "v": "disable"})))
         for method in CAPTCHA_METHODS:
+            if method in ('slider', 'turnstile') and not self.hosted_broadcast:
+                continue
             icon = "✅" + _("(Selected) ") if method in enabled else "⚪"
             markup.add(types.InlineKeyboardButton(
                 icon + labels[method],

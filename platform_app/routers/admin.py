@@ -1,5 +1,7 @@
 """Administrator APIs for user access, registration, and invite codes."""
 
+import re
+import httpx
 import secrets
 import sqlite3
 import string
@@ -15,6 +17,23 @@ from platform_app.security import hash_password
 
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+@router.get('/version')
+def check_version(user=Depends(require_admin)):
+    from src.version import VERSION
+    branch = 'beta'
+    try:
+        result = httpx.get('https://api.github.com/repos/qcgz10086/BetterForward-Platform/commits/' + branch,
+                           timeout=6).raise_for_status().json()
+        sha = result['sha']
+        if not re.fullmatch('[0-9a-f]{40}', sha):
+            raise ValueError('Invalid commit')
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        raise HTTPException(502, f'当前版本 {VERSION}。暂时无法查询 GitHub，请稍后重试') from None
+    local = VERSION.removeprefix('beta-').lower()
+    same = sha.startswith(local) if re.fullmatch('[0-9a-f]{7,40}', local) else None
+    return {'current': VERSION, 'branch': branch, 'latest': sha, 'same': same}
 
 
 class PlatformSettingsBody(BaseModel):

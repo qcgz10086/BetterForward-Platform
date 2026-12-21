@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { Activity, Ban, ChevronDown, Languages, Save, Send, ShieldCheck, SlidersHorizontal, Users } from 'lucide-vue-next'
 import { api } from '../api/client'
 import { useFeedback } from '../composables/feedback'
+import InboxPanel from '../components/InboxPanel.vue'
+import InboxSettings from '../components/InboxSettings.vue'
 import AiPanel from '../components/AiPanel.vue'
 import ReplyPanel from '../components/ReplyPanel.vue'
 import KeywordPanel from '../components/KeywordPanel.vue'
@@ -27,7 +29,7 @@ const permissions = reactive<any>({defaults: {}, permission_restricted_reply_ena
 const broadcastTask = ref<BroadcastTask>()
 const timeZones = computed(() => [...new Set(['Asia/Shanghai', 'Asia/Tokyo', 'UTC', 'Europe/London', 'America/New_York',
   general.time_zone || 'UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])])])
-const tabs = [{key: 'stats', label: '数据概览', icon: Activity}, {key: 'general', label: '基础与欢迎语', icon: SlidersHorizontal}, {key: 'captcha', label: '人机验证', icon: ShieldCheck}, {key: 'auto', label: '自动回复', icon: ChevronDown}, {key: 'templates', label: '快捷模板', icon: Send}, {key: 'permissions', label: '内容权限与反垃圾', icon: Ban}, {key: 'ai', label: 'AI 防广告与翻译', icon: Languages}, {key: 'visitors', label: '访客与广播', icon: Users}]
+const tabs = [{key: 'inbox', label: '收件箱', icon: Send}, {key:'desk',label:'接待与主页',icon: SlidersHorizontal}, {key: 'stats', label: '数据概览', icon: Activity}, {key: 'general', label: '基础与欢迎语', icon: SlidersHorizontal}, {key: 'captcha', label: '人机验证', icon: ShieldCheck}, {key: 'auto', label: '自动回复', icon: ChevronDown}, {key: 'templates', label: '快捷模板', icon: Send}, {key: 'permissions', label: '内容权限与反垃圾', icon: Ban}, {key: 'ai', label: 'AI 防广告与翻译', icon: Languages}, {key: 'visitors', label: '访客与广播', icon: Users}]
 const base = computed(() => '/api/bots/' + route.params.id)
 async function loadBot() {const result = await api<Bot>(base.value); bot.value = result; stats.value = result.stats}
 async function loadTab() {
@@ -77,12 +79,14 @@ watch(() => route.query.tab, async key => {
 }, {immediate: true})
 </script>
 <template>
-  <div v-if="bot" class="stack"><div class="page-heading"><div><div class="eyebrow">BOT WORKSPACE</div><div class="row wrap"><h1>{{ bot.tg_bot_name }}</h1><StatusBadge :status="bot.status" /></div><p>@{{ bot.tg_bot_username }} <span class="slash">/</span> {{ bot.group_title || '等待绑定话题群' }}</p></div><div class="row"><button v-if="bot.status === 'error' && bot.is_enabled" class="btn" :disabled="busy" @click="toggle(true)">重试启动</button><button class="btn" :disabled="busy" @click="toggle(!bot.is_enabled)">{{ bot.is_enabled ? '暂停机器人' : '启动机器人' }}</button><button class="btn" @click="router.back()">返回</button></div></div><div v-if="error || bot.status_message" class="notice error" role="alert">{{ error || bot.status_message }}
+  <div v-if="bot" class="stack"><div class="page-heading"><div><div class="eyebrow">BOT WORKSPACE</div><div class="row wrap"><h1>{{ bot.tg_bot_name }}</h1><StatusBadge :status="bot.status" /></div><p>@{{ bot.tg_bot_username }} <span class="slash">/</span> {{ bot.group_title || (bot.panel_only ? '仅面板收件' : '等待绑定话题群') }}</p></div><div class="row"><button v-if="bot.status === 'error' && bot.is_enabled" class="btn" :disabled="busy" @click="toggle(true)">重试启动</button><button class="btn" :disabled="busy" @click="toggle(!bot.is_enabled)">{{ bot.is_enabled ? '暂停机器人' : '启动机器人' }}</button><button class="btn" @click="router.back()">返回</button></div></div><div v-if="error || bot.status_message" class="notice error" role="alert">{{ error || bot.status_message }}
       <button v-if="error && (initialGeneral || captcha)" class="btn small" :disabled="busy" @click="run(loadTab)">重新读取设置</button>
     </div><div class="tabs"><button v-for="tab in tabs" :key="tab.key" :disabled="busy" :class="{active: active === tab.key}" @click="chooseTab(tab.key)"><component :is="tab.icon" :size="14" /> {{ tab.label }}</button></div>
     <BotConnectionForm v-if="active === 'general' || bot.status === 'error'" :bot="bot"
                        :disabled="busy" @updated="connectionUpdated" />
-    <template v-if="active === 'stats'"><div class="metric-grid"><div class="metric"><span>今日收到</span><strong>{{ stats?.incoming_today || 0 }}</strong><small>访客消息</small></div><div class="metric"><span>今日回复</span><strong>{{ stats?.outgoing_today || 0 }}</strong><small>管理员消息</small></div><div class="metric"><span>累计访客</span><strong>{{ stats?.users || 0 }}</strong><small>所有对话</small></div><div class="metric"><span>今日活跃</span><strong>{{ stats?.active_users_today || 0 }}</strong><small>活跃访客</small></div></div><MessageTrend :daily="stats?.daily ?? []" /></template>
+    <InboxPanel v-if="active === 'inbox'" :bot="bot" :key="bot.group_id ?? 0" />
+    <InboxSettings v-else-if="active === 'desk'" :bot="bot" />
+    <template v-else-if="active === 'stats'"><div class="metric-grid"><div class="metric"><span>今日收到</span><strong>{{ stats?.incoming_today || 0 }}</strong><small>访客消息</small></div><div class="metric"><span>今日回复</span><strong>{{ stats?.outgoing_today || 0 }}</strong><small>管理员消息</small></div><div class="metric"><span>累计访客</span><strong>{{ stats?.users || 0 }}</strong><small>所有对话</small></div><div class="metric"><span>今日活跃</span><strong>{{ stats?.active_users_today || 0 }}</strong><small>活跃访客</small></div></div><MessageTrend :daily="stats?.daily ?? []" /></template>
     <template v-else-if="active === 'general'">
       <form v-if="initialGeneral" class="panel" @submit.prevent="saveGeneral"><div class="panel-heading"><div><h2>基础与欢迎语</h2><p>设置访客发送 /start 或 /help 时收到的回复，以及机器人时区。</p></div><button class="btn primary" :disabled="busy"><Save :size="15" />保存设置</button></div><div class="form-grid"><label class="field full">默认欢迎语<textarea v-model="general.default_message" placeholder="留空恢复默认欢迎语"></textarea></label><label class="field">时区<select v-model="general.time_zone"><option v-for="zone in timeZones" :key="zone">{{ zone }}</option></select></label><label class="field">封禁访客自动回复<select v-model="general.blocked_user_reply_enabled"><option value="enable">启用</option><option value="disable">停用</option></select></label><label class="field full">封禁回复文案<textarea v-model="general.blocked_user_reply_message"></textarea></label><label class="field">TGuard API 地址<input v-model="general.tguard_api_url" type="url" /></label><label class="field">TGuard API 密钥<input v-model="general.tguard_api_key" type="password" /></label></div></form>
       <div v-else-if="busy" class="loading">正在读取基础设置…</div>

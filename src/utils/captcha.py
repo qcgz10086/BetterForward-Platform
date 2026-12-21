@@ -20,7 +20,7 @@ from telebot import types
 from src.config import _, logger
 from src.utils.db_helper import get_db_connection
 
-CAPTCHA_METHODS = ("math", "button", "emoji", "qa", "sticker", "tguard")
+CAPTCHA_METHODS = ("math", "button", "emoji", "qa", "sticker", "tguard", "slider", "turnstile")
 STICKER_MODES = ("any", "match")
 QA_MAX_ITEMS = 10
 PENDING_TTL = 300
@@ -230,6 +230,9 @@ def tguard_configured(cache):
 
 
 def method_configured(config, method, cache):
+    if method in ('slider', 'turnstile'):
+        return bool(os.getenv('PUBLIC_BASE_URL', '').startswith('https://') and (method == 'slider' or
+                    os.getenv('TURNSTILE_SITE_KEY') and os.getenv('TURNSTILE_SECRET_KEY')))
     if method == "qa":
         return bool(config.get("qa"))
     if method == "sticker":
@@ -254,6 +257,8 @@ def pick_captcha_type(config, cache):
 
 
 def method_unready_reason(method):
+    if method in ('slider', 'turnstile'):
+        return '请先配置 HTTPS 入口。Turnstile 还需要站点密钥和服务端密钥。'
     if method == "qa":
         return _("Custom Q&A requires at least one question. Please add a question first.")
     if method == "sticker":
@@ -415,6 +420,8 @@ class CaptchaManager:
 
     def _send_captcha(self, user_id, captcha_type, config):
         match captcha_type:
+            case 'slider' | 'turnstile':
+                return self.web_challenge(user_id, captcha_type)
             case "math":
                 return self._generate_math_captcha(user_id)
             case "button":

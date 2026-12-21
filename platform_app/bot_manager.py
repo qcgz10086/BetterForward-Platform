@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from telebot import TeleBot
 
 from platform_app.ai import assistant, load_ai
+from platform_app.inbox import Inbox, initialize_inbox
 from platform_app.db import connection
 from platform_app.broadcasts import BroadcastService
 from platform_app.dispatcher import MultiBotDispatcher
@@ -171,7 +172,9 @@ class BotManager:
             return self._empty_store
 
     def create_bot(self, owner, token, language="zh_CN", group_id=None, tg_api_url="", *,
-                   initialize_storage=None, expected_tg_id=None):
+                   initialize_storage=None, expected_tg_id=None, panel_only=False):
+        if panel_only and group_id:
+            raise HTTPException(422, '请选择一种收件方式')
         if not self.settings.telegram_https_configured:
             raise HTTPException(503, HTTPS_SETUP)
         with connection() as conn:
@@ -205,11 +208,11 @@ class BotManager:
                 cursor = conn.execute(
                     """INSERT INTO tenant_bots(bot_uid,owner_id,tg_bot_id,tg_bot_username,
                        tg_bot_name,encrypted_token,webhook_secret,group_id,group_title,
-                       language,tg_api_url,created_at,updated_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       language,tg_api_url,created_at,updated_at,panel_only)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (uuid.uuid4().hex, owner["id"], me.id, me.username, me.first_name,
                      temporary["encrypted_token"], secrets.token_urlsafe(32), group_id,
-                     getattr(chat, "title", None), language, tg_api_url, now, now))
+                     getattr(chat, "title", None), language, tg_api_url, now, now, panel_only))
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(409, "该机器人已在本平台托管，无法重复接入或覆盖现有数据") from exc
             bot_id = cursor.lastrowid
@@ -244,7 +247,7 @@ class BotManager:
 
     def _activate(self, row):
         bot_id = row["id"]
-        self.set_status(bot_id, "running" if row["group_id"] else "pending_group")
+        self.set_status(bot_id, "running" if row["group_id"] or row["panel_only"] else "pending_group")
         self.active_rows[bot_id] = row
         self.dispatcher.resume_bot(bot_id)
 
@@ -259,6 +262,7 @@ class BotManager:
             try:
                 directory = self.storage_path(bot_id).parent
                 detector = self.keyword_detector(row)
+                initialize_inbox(directory / 'storage.db')
                 activate_group(directory, row["group_id"])
             except HTTPException as exc:
                 self.set_status(bot_id, "error", exc.detail)
@@ -291,18 +295,20 @@ class BotManager:
                     if row["group_id"]:
                         failure = GROUP_ERROR
                         self.validate_group(client, row["group_id"])
-                if not row["group_id"]:
+                if not row["group_id"] and not row["panel_only"]:
                     self._activate(row)
                     return
                 failure = "启动失败，请检查机器人命令注册和话题创建权限"
                 instance = TGBot(
-                    decrypt_bot_token(row["encrypted_token"]), row["group_id"],
+                    decrypt_bot_token(row["encrypted_token"]), row["group_id"] or 0,
                     str(directory / "storage.db"), language=row["language"],
                     cache_dir=str(directory / "cache"),
                     keyword_detector=detector,
                     tg_api_url=row["tg_api_url"], mode="webhook", dispatcher=self.dispatcher,
                     bot_id=bot_id, skip_startup_notify=True)
                 instance.admin_handler.hosted_broadcast = self.broadcasts.submit_from_chat
+                instance.message_handler.inbox = Inbox(instance, row, self.settings.public_base_url)
+                instance.captcha_manager.web_challenge = instance.message_handler.inbox.challenge
                 config, encrypted_key, _ = load_ai(bot_id)
                 instance.message_handler.ai = assistant(config, encrypted_key)
                 self.instances[bot_id] = instance
@@ -421,7 +427,7 @@ class BotManager:
             self.set_status(bot_id, "error", WEBHOOK_ERROR)
         elif row["group_id"] and not all(checks.values()):
             self.set_status(bot_id, "error", GROUP_ERROR)
-        elif row["group_id"] and bot_id not in self.instances:
+        elif (row["group_id"] or row["panel_only"]) and bot_id not in self.instances:
             self.reload_bot(bot_id)
         else:
             self._activate(row)

@@ -60,7 +60,7 @@ async function submit() {
 <template>
   <details class="panel mt" @toggle="!started && !busy && findUsers()">
     <summary>{{ restore ? '恢复机器人备份' : '导入单机数据' }}</summary>
-    <p v-if="restore" class="notice mt mb">请先暂停旧平台上的机器人。恢复后将使用原话题群和语言，接管该机器人的 Webhook。已托管的机器人不会被覆盖。整站备份请按上方说明在新服务器恢复。</p>
+    <p v-if="restore" class="notice mt mb">请先暂停旧平台上的机器人。恢复后将沿用原收件方式和语言，接管该机器人的 Webhook。已托管的机器人不会被覆盖。整站备份请按上方说明在新服务器恢复。</p>
     <p v-else class="notice mt mb">请先停止原机器人的轮询，使用 SQLite 备份命令生成快照。填写原机器人的 Token 和原群 ID，导入后平台会接管转发。</p>
     <form class="row mb" @submit.prevent="findUsers">
       <input v-model="query" class="search-input" aria-label="搜索归属用户" placeholder="搜索用户名或显示名称" />

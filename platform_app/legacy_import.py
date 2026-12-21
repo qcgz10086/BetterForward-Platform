@@ -74,7 +74,7 @@ def import_legacy(manager, owner_id, token, group_id, language, database_bytes, 
 
 
 def import_snapshot(manager, owner_id, token, group_id, language, staged, keywords_bytes,
-                    *, expected_tg_id=None, tg_api_url=""):
+                    *, expected_tg_id=None, tg_api_url="", panel_only=False):
     with connection() as conn:
         owner = conn.execute("SELECT * FROM users WHERE id=? AND is_active=1", (owner_id,)).fetchone()
     if not owner:
@@ -98,7 +98,7 @@ def import_snapshot(manager, owner_id, token, group_id, language, staged, keywor
             (directory / "spam_keywords.json").write_bytes(keywords)
 
     return manager.create_bot(dict(owner), token, language, group_id, tg_api_url,
-                              initialize_storage=initialize_storage, expected_tg_id=expected_tg_id)
+                              initialize_storage=initialize_storage, expected_tg_id=expected_tg_id, panel_only=panel_only)
 
 
 def validate_snapshot(staged, check_group=False, group_id=None):

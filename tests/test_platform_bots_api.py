@@ -34,6 +34,7 @@ def api(client, monkeypatch):
         id=chat_id, title="Forward group", is_forum=True))
     monkeypatch.setattr(TeleBot, "get_chat_member", lambda *args: SimpleNamespace(
         status="administrator", can_manage_topics=True, can_delete_messages=True))
+    monkeypatch.setattr(TeleBot, "set_message_reaction", lambda *args, **kwargs: True)
     monkeypatch.setattr(TeleBot, "set_my_commands", lambda *args, **kwargs: True)
     monkeypatch.setattr(TeleBot, "create_forum_topic", lambda *args, **kwargs: SimpleNamespace(message_thread_id=99))
     monkeypatch.setattr("telebot.apihelper.create_forum_topic", lambda *args, **kwargs: {"message_thread_id": 99})

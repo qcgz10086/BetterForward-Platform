@@ -241,7 +241,8 @@ class TGBot:
             self.bot.delete_webhook()
 
         # Check permissions
-        self.check_permission()
+        if self.group_id:
+            self.check_permission()
 
         if self.mode == "polling":
             self.message_queue_manager = MessageQueueManager(
@@ -293,6 +294,11 @@ class TGBot:
             content_types=["text", "photo", "video", "document", "audio", "voice", "animation"]
         )(self.command_handler.handle_edit)
 
+        if getattr(self, 'mode', None) == 'webhook':
+            self.bot.message_handler(commands=['profile'], chat_types=['private'],
+                                     func=lambda m: self.message_handler.inbox is not None)(
+                lambda m: self.message_handler.inbox.personal_page(m))
+
         # Command handlers
         self.bot.message_handler(commands=["start", "help"], func=relevant)(
             lambda m: self.command_handler.help_command(m, self.admin_handler.menu))
@@ -329,10 +335,14 @@ class TGBot:
 
     def _set_bot_commands(self):
         """Set bot commands for different scopes."""
-        self.bot.set_my_commands([
-            types.BotCommand("delete", _("Delete a message")),
-            types.BotCommand("help", _("Show help")),
-        ], scope=types.BotCommandScopeAllPrivateChats())
+        private = [types.BotCommand("help", _("Show help"))]
+        if self.group_id:
+            private.insert(0, types.BotCommand("delete", _("Delete a message")))
+        if self.mode == "webhook":
+            private.append(types.BotCommand("profile", "编辑个人主页"))
+        self.bot.set_my_commands(private, scope=types.BotCommandScopeAllPrivateChats())
+        if not self.group_id:
+            return
 
         self.bot.set_my_commands([
             types.BotCommand("help", _("Show help")),

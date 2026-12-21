@@ -1,6 +1,6 @@
 # BetterForward Platform
 
-BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发平台。访客给机器人发私信，管理员群里就会为这位访客建一个话题。管理员在话题里回复，机器人把消息发回私聊。访客无需入群。
+BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发平台。访客给机器人发私信，接待人员可以在控制台直接回复，也可以绑定 Telegram 话题群同步处理。访客无需入群。
 
 本项目基于 [SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) 二次开发，保留原有的转发引擎和群内命令。多个用户可以通过 Web 控制台或 Telegram Mini App 管理各自的机器人，每个机器人都有独立的数据库、缓存和垃圾词表。
 
@@ -10,6 +10,12 @@ BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发�
 > **打开控制台**：直接访问 `http://服务器公网IP:8080`，用账号密码登录。
 >
 > **接收 Telegram 消息**：Webhook 和 Mini App 需要公网 HTTPS。请自行配置反向代理，平台只提供 HTTP 服务。
+
+## beta 版收件箱
+
+在 `beta` 分支按[源码部署](#源码部署)构建。`latest` 镜像跟随 `main` 分支。新接入时选择「启用面板收件」即可免建群使用。已绑群的机器人可直接在「机器人详情 → 收件箱」查看升级后收到的消息。收件箱保存聊天原文、译文和媒体引用，备份时一并导出。
+
+[收件箱、拦截与访客主页](docs/README_MULTIUSER.md#收件箱与接待设置) · [滑块与 Turnstile](docs/README_MULTIUSER.md#设置人机验证)
 
 ## 一键部署
 
@@ -32,6 +38,8 @@ services:
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
       MASTER_BOT_TOKEN: "${MASTER_BOT_TOKEN:-}"
       AI_BASE_URLS: "${AI_BASE_URLS:-}"
+      TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}"
+      TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:-}"
       ADMIN_INIT_USERNAME: "${ADMIN_INIT_USERNAME:-admin}"
       ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-}"
       DEFAULT_REGISTRATION_MODE: "invite_only"
@@ -97,19 +105,19 @@ sudo cat ./keys/initial-admin-password
 docker compose -f docker-compose.oneclick.yml up -d --wait
 ```
 
-### 绑定话题群并测试
+### 选择收件方式并测试
 
-1. 在 [@BotFather](https://t.me/BotFather) 创建转发机器人。准备一个超级群组，在群设置中开启「话题」。
+1. 在 [@BotFather](https://t.me/BotFather) 创建转发机器人。如需群内转发，准备一个超级群组，在群设置中开启「话题」。
 2. 通过配置好的 HTTPS 地址登录控制台，点击「接入机器人」，粘贴转发机器人的 Token，选择语言。
-3. 按向导将机器人加入群组，授予「管理话题」和「删除消息」权限。检测到群组后点击「确认绑定」，也可以手动输入群 ID。
-4. 私聊机器人，发送一条普通消息，例如「你好」。如果出现验证题，按提示完成验证。在群里找到对应话题并回复「已收到」，回到私聊确认收到这条回复。
+3. 仅在面板接待时选择「启用面板收件」。需要群内转发时，按向导将机器人加入群组，授予「管理话题」和「删除消息」权限。检测到群组后点击「确认绑定」，也可以手动输入群 ID。
+4. 私聊机器人，发送一条普通消息，例如「你好」。如果出现验证题，按提示完成验证。在收件箱或群话题里回复「已收到」，回到私聊确认收到这条回复。
 
 ## 日常管理
 
 | 要做什么 | 从哪里开始 |
 | --- | --- |
 | 邀请用户、设置每人可托管的机器人数量 | [用户管理、邀请码与注册策略](docs/README_MULTIUSER.md#管理用户和注册策略) |
-| 设置数学题、按钮、表情、问答、贴纸或 TGuard 验证 | [人机验证与有效期](docs/README_MULTIUSER.md#设置人机验证) |
+| 设置滑块、Turnstile 等验证方式 | [人机验证与有效期](docs/README_MULTIUSER.md#设置人机验证) |
 | 配置自动回复、快捷模板、垃圾词或广播 | [消息与访客管理](docs/README_MULTIUSER.md#配置回复垃圾词和广播) |
 | 为机器人开启 AI 防广告、双向翻译或测试模型连接 | [AI 防广告与翻译](docs/README_MULTIUSER.md#ai-防广告与翻译) |
 | 更换 Token、切换话题群或排查 Webhook | [连接设置与恢复转发](docs/README_MULTIUSER.md#更新连接和恢复转发) |
@@ -144,13 +152,14 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-在 `.env` 中填写管理员账号 `ADMIN_INIT_USERNAME` 和初始密码 `ADMIN_INIT_PASSWORD`。接入 Telegram 时，按[反向代理说明](#配置-https-反向代理)设置 `PUBLIC_BASE_URL`。然后构建并启动：
+在 `.env` 中填写管理员账号 `ADMIN_INIT_USERNAME` 和初始密码 `ADMIN_INIT_PASSWORD`。接入 Telegram 时，按[反向代理说明](#配置-https-反向代理)设置 `PUBLIC_BASE_URL`。在 `beta` 分支执行以下命令，写入供版本检查使用的提交号并启动服务。
 
 ```sh
-docker compose up -d --build
+docker compose build --build-arg VERSION=beta-$(git rev-parse --short=12 HEAD)
+docker compose up -d
 ```
 
-控制台地址和[绑定话题群](#绑定话题群并测试)的步骤与单文件版相同。后续修改 `.env` 后，在项目根目录执行 `docker compose up -d`。
+登录控制台后[选择收件方式并测试](#选择收件方式并测试)。后续修改 `.env` 后，在项目根目录执行 `docker compose up -d`。
 
 ## 原项目与许可
 

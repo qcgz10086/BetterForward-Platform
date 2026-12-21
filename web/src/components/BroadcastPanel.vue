@@ -20,7 +20,7 @@ const preview = ref<{delivery: Delivery, total: number}>()
 const task = defineModel<BroadcastTask>('task')
 const base = computed(() => '/api/bots/' + props.bot.id)
 const tag = computed(() => form.tag.trim().replace(/^#/, ''))
-const ready = computed(() => props.bot.status === 'running' && props.bot.group_id && form.text.trim()
+const ready = computed(() => props.bot.status === 'running' && (props.bot.group_id || props.bot.panel_only) && form.text.trim()
   && (form.scope === 'all' || /^[a-zA-Z0-9_-]{1,64}$/.test(tag.value)))
 const locked = computed(() => busy.value || props.disabled)
 const inProgress = computed(() => ['queued', 'running'].includes(task.value?.status ?? ''))
@@ -28,8 +28,8 @@ const inProgress = computed(() => ['queued', 'running'].includes(task.value?.sta
 watch([() => props.bot.group_id, () => props.bot.status], () => {preview.value = undefined})
 
 async function prepare() {
-  const group = props.bot.group_id
-  if (!ready.value || !group || locked.value) return
+  const group = props.bot.group_id ?? 0
+  if (!ready.value || locked.value) return
   await run(async () => {
     const delivery: Delivery = {
       text: form.text, group_id: group, tag_filter: form.scope === 'tag' ? tag.value : null, parse_mode: form.mode || null
@@ -37,7 +37,7 @@ async function prepare() {
     const params = new URLSearchParams({banned: 'false', page_size: '1'})
     if (delivery.tag_filter) params.set('tag', delivery.tag_filter)
     const result = await api<{group_id: number, total: number}>(base.value + '/visitors?' + params)
-    if (result.group_id !== group || props.bot.group_id !== group) throw new Error('转发群已变更，请刷新页面后重新确认')
+    if ((result.group_id ?? 0) !== group || (props.bot.group_id ?? 0) !== group) throw new Error('转发群已变更，请刷新页面后重新确认')
     preview.value = {delivery, total: result.total}
   })
 }
@@ -94,7 +94,7 @@ async function refresh() {
     <div v-else>
       <div class="notice">
         <strong>预计发送给 {{ preview.total }} 位访客</strong><br />
-        {{ bot.group_title }}（{{ preview.delivery.group_id }}） ·
+        {{ bot.group_title || '仅面板收件' }}（{{ preview.delivery.group_id }}） ·
         {{ preview.delivery.tag_filter ? '标签 #' + preview.delivery.tag_filter : '全部未封禁访客' }} ·
         {{ preview.delivery.parse_mode || '纯文本' }}
       </div>

@@ -14,6 +14,8 @@ const methods = [
   {key: 'emoji', title: '表情匹配', hint: '机器人随机指定一个表情，访客在 6 个按钮里点选相同的表情。'},
   {key: 'qa', title: '自定义问答', hint: '在下方添加 1 至 10 道题。每次随机抽一道，答中任一正确答案即可。'},
   {key: 'sticker', title: '贴纸验证', hint: '选择让访客发送任意贴纸，或要求访客发回机器人展示的指定贴纸。'},
+  {key: 'slider', title: '自托管滑块', hint: '访客拖动拼块对齐缺口。本站生成和核验，每题最多尝试 3 次。'},
+  {key: 'turnstile', title: 'Cloudflare Turnstile', hint: '由站长为当前域名配置 TURNSTILE_SITE_KEY 和 TURNSTILE_SECRET_KEY。'},
   {key: 'tguard', title: 'TGuard 网页验证', hint: '需要独立的 TGuard 服务。访客打开验证页完成操作，再返回对话确认。'},
 ] as const
 const {busy, error, run} = useFeedback()

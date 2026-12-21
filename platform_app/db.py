@@ -115,6 +115,8 @@ def initialize_db(settings: Settings | None = None):
     conn = get_connection(settings.platform_db_path)
     try:
         conn.executescript(SCHEMA)
+        if 'panel_only' not in {r[1] for r in conn.execute('PRAGMA table_info(tenant_bots)')}:
+            conn.execute('ALTER TABLE tenant_bots ADD COLUMN panel_only INTEGER NOT NULL DEFAULT 0')
         defaults = {
             "registration_mode": settings.default_registration_mode,
             "default_max_bots": str(settings.default_max_bots),

@@ -21,6 +21,7 @@ class KeywordSpamDetector(SpamDetectorBase):
         self.lock = threading.Lock()
         self._keyword_pattern = None
         self._keywords_cache = None
+        self._normalized = None
         self._cache_timestamp = None
         if create_missing:
             self._ensure_file_exists()
@@ -123,6 +124,7 @@ class KeywordSpamDetector(SpamDetectorBase):
                     keywords = self._load_keywords()["keywords"]
                     self._keyword_pattern = self._build_pattern(keywords)
                     self._keywords_cache = keywords
+                    self._normalized = None
                     self._cache_timestamp = current_mtime
             except (OSError, ValueError) as exc:
                 logger.error("Failed to load spam keywords: %s", exc)
@@ -143,6 +145,17 @@ class KeywordSpamDetector(SpamDetectorBase):
             return matched_text
 
         return None
+
+    def match_normalized(self, text, normalize):
+        """Use the snapshot loaded during the preceding literal keyword check."""
+        with self.lock:
+            if self._normalized is None:
+                mapping = {normalize(word): word for word in self._keywords_cache or []}
+                mapping.pop('', None)
+                self._normalized = self._build_pattern(list(mapping)), mapping
+            pattern, mapping = self._normalized
+        match = pattern and pattern.search(normalize(text))
+        return mapping.get(match.group(0)) if match else None
 
     def get_name(self) -> str:
         """Get the detector name."""

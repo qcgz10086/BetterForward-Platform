@@ -147,6 +147,9 @@ class CommandHandler:
                         self.confirm_tguard(message.from_user.id, token)
                         return
                 self._save_start_tag(message)
+                inbox = getattr(self.message_handler, 'inbox', None)
+                if inbox and inbox.greeting(message.chat.id):
+                    return
             default_message = self._get_setting('default_message')
             if not default_message or not default_message.strip():
                 self.bot.send_message(message.chat.id,
@@ -699,6 +702,8 @@ class CommandHandler:
             mapping_id = db_cursor.lastrowid
             if self.message_handler is not None:
                 self.message_handler.after_reply_sent(db_cursor, user_id, thread_id)
+                if self.message_handler.inbox:
+                    self.message_handler.inbox.template(db_cursor, user_id, content)
             db.commit()
             # Keep one echo per delivered message. At the limit, omit only the decoration.
             echo_text = "📝 " + content if len(content) <= 4094 else content
@@ -882,7 +887,9 @@ class CommandHandler:
 
         with db_transaction(self.db_path) as db:
             db_cursor = db.cursor()
-            if (found := self._find_forwarded(db_cursor, message.chat.id, message.message_id)) is None:
+            inbox = getattr(self.message_handler, 'inbox', None)
+            found = self._find_forwarded(db_cursor, message.chat.id, message.message_id)
+            if not found and not (inbox and message.chat.type == 'private' and inbox.has_original(db_cursor, message)):
                 return
             if message.chat.id != self.group_id:
                 if db_cursor.execute("SELECT 1 FROM blocked_users WHERE user_id = ?",
@@ -893,7 +900,7 @@ class CommandHandler:
                     for key in classify_message_permissions(message)
                 ):
                     return
-            topic_id, forwarded_ids, target_chat_id = found
+            topic_id, forwarded_ids, target_chat_id = found or (0, [], self.group_id)
             text = to_html(message.text, message.entities)
             caption = to_html(message.caption, getattr(message, "caption_entities", None))
             language = None
@@ -906,6 +913,14 @@ class CommandHandler:
                 translation, spam, language = prepared
                 if spam is not None:
                     self.message_handler.forward_spam(message, text, caption, spam, time.time())
+                    return
+                if not found:
+                    if not self.group_id and inbox.has_original(db_cursor, message, accepted=True):
+                        inbox.record(db_cursor, message, user_id, 'in', translation)
+                        if language:
+                            self.message_handler.remember_language(message, language)
+                    else:
+                        inbox.record(db_cursor, message, user_id, 'hold', spam={'detector': '拦截后编辑，等待复核'})
                     return
                 if translation:
                     text, caption = self.message_handler.append_translation(text, caption, translation)
@@ -933,6 +948,8 @@ class CommandHandler:
 
                 self._sync_text_chunks(db_cursor, message.message_id, target_chat_id, thread_id,
                                        topic_id, text_ids, chunks, forwarded_ids[-1])
+                if inbox:
+                    inbox.record(db_cursor, message, user_id, 'in' if incoming else 'group', translation)
                 db.commit()
                 if language:
                     self.message_handler.remember_language(message, language)

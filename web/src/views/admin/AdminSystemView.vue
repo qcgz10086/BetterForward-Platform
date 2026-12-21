@@ -15,6 +15,10 @@ interface Overview {
 }
 const form = reactive({registration_mode: 'invite_only', default_max_bots: 3})
 const overview = ref<Overview>()
+const version = ref<{current: string, branch: string, latest: string, same: boolean | null}>()
+function checkVersion() {
+  return run(async () => { version.value = await api('/api/admin/version') })
+}
 const ready = ref(false)
 const {busy, error, run} = useFeedback()
 async function refresh() {
@@ -66,6 +70,13 @@ onMounted(load)
       </label>
     </div>
   </form>
+  <section class="panel mt">
+    <div class="panel-heading"><div><h2>面板版本</h2><p>与 GitHub 的 beta 分支比较，检查时不会更新服务。</p></div>
+      <button class="btn" :disabled="busy" @click="checkVersion">检查版本</button></div>
+    <p v-if="version" class="notice">当前 {{ version.current }} · {{ version.branch }}
+      <a class="btn link" :href="'https://github.com/qcgz10086/BetterForward-Platform/commit/' + version.latest" target="_blank" rel="noopener noreferrer">{{ version.latest.slice(0,12) }}</a>
+      {{ version.same === null ? '当前构建未标注提交号' : version.same ? '已是最新版本' : '版本不同，请查看提交记录' }}</p>
+  </section>
   <BackupPanel class="mt" />
   <LegacyImport restore @imported="load" />
   <LegacyImport @imported="load" />

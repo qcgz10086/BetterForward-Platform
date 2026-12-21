@@ -53,7 +53,7 @@ async function onTelegramAuth(data: Record<string, unknown>) {
       <div>
         <div class="eyebrow" style="color:#8ac6b9">MESSAGES, BETTER CONNECTED</div>
         <h1>从一条消息，<br>到一次更好的连接。</h1>
-        <p>把 Telegram 私聊汇集到话题群。在一个控制台里，管理你的机器人、对话与访客。</p>
+        <p>在面板或话题群收发 Telegram 私信。在一个控制台里，管理你的机器人、对话与访客。</p>
       </div>
       <footer>BetterForward · 轻量、专注、井然有序。</footer>
     </section>

@@ -212,13 +212,16 @@ def run(args):
                     assert conn.execute('PRAGMA quick_check').fetchone() == ('ok',)
                     mappings = conn.execute('SELECT received_id,topic_id,in_group FROM messages ORDER BY id').fetchall()
                     assert mappings == [(n, uid + 100, int(n > args.messages)) for n in range(1, args.messages + 2)]
+                    journal = conn.execute('SELECT scope,uid,origin,body FROM desk_messages ORDER BY id').fetchall()
+                    assert journal == [(-uid, uid + 1, 'in' if thread else 'group', text)
+                                       for _, thread, text, _ in expected]
                     stats = conn.execute('SELECT SUM(incoming),SUM(outgoing) FROM daily_stats').fetchone()
                     assert stats == (args.messages, 1)
             assert len(timed.samples) == len(durations) == args.bots * (args.messages + args.messages // 4 + 1)
         assert not any(worker.is_alive() for worker in dispatcher.workers)
     assert not Path(path).exists()
     print(f'{args.bots} bots, {args.clients} clients, {args.workers} workers, {args.messages} messages per bot, '
-          'delivery, retries, language, mappings, stats and cleanup OK')
+          'delivery, retries, language, mappings, inbox, stats and cleanup OK')
     print(f'Queue drain after HTTP responses: incoming={drain[0]:.3f}s replies={drain[1]:.3f}s')
     service, handling, _, _ = zip(*timed.samples)
     _, core, receive, send = max(timed.samples)

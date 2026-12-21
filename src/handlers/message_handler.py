@@ -51,6 +51,7 @@ class MessageHandler:
         self.spam_detector_manager = spam_detector_manager
         self.bot_instance = bot_instance
         self.permission_manager = permission_manager or getattr(bot_instance, "permission_manager", None)
+        self.inbox = None
         self.ai = None
         # The limit belongs to the running bot, even while its AI settings change.
         self.ai_slots = BoundedSemaphore(2)
@@ -112,7 +113,7 @@ class MessageHandler:
             return
 
         # Captcha handler
-        if not self._check_captcha(message, cursor, db):
+        if not getattr(message, '_approved', False) and not self._check_captcha(message, cursor, db):
             processing_time = (time.time() - start_time) * 1000
             logger.info(_("Message from user {} blocked by captcha ({:.2f}ms)").format(
                 message.from_user.id, processing_time))
@@ -133,7 +134,20 @@ class MessageHandler:
             self.forward_spam(message, msg_text, msg_caption, spam_info, start_time)
             return
 
-        # Auto response
+        if self.inbox and not self.group_id:
+            uid = message.from_user.id
+            cursor.execute('INSERT INTO topics(user_id,thread_id) SELECT ?,? '
+                           'WHERE NOT EXISTS (SELECT 1 FROM topics WHERE user_id=?)', (uid, uid, uid))
+            self.inbox.record(cursor, message, uid, 'in', translation)
+            if language:
+                self.remember_language(message, language)
+            record_incoming(cursor, uid, self._time_zone(), message.from_user.language_code)
+            self.inbox.automatic(cursor, uid, self._handle_auto_response(message, db))
+            if self.reaction_ack is not None:
+                self.reaction_ack.ack(message.chat.id, message.message_id)
+            return
+
+        saved_translation = translation
         auto_response = self._handle_auto_response(message, db)
 
         # Forward message to group
@@ -154,6 +168,9 @@ class MessageHandler:
         if fwd_msg is None:
             return
 
+        if self.inbox:
+            self.inbox.record(cursor, message, message.from_user.id, 'in', saved_translation)
+            self.inbox.automatic(cursor, message.from_user.id, auto_response)
         if language:
             self.remember_language(message, language)
         if translation:
@@ -202,10 +219,15 @@ class MessageHandler:
 
     def prepare_forward(self, message, user_id, incoming, cursor):
         """Apply local filters first. Return None if access was revoked during the AI request."""
-        if incoming and self.spam_detector_manager:
+        check_spam = incoming and not getattr(message, '_approved', False)
+        if check_spam and self.spam_detector_manager:
             detected, info = self.spam_detector_manager.detect_spam(message)
             if detected:
                 return None, info or {}, None
+        if check_spam and self.inbox:
+            local = self.inbox.detect(cursor, message)
+            if local:
+                return None, local, None
         ai = self.ai
         if ai is None or not self.ai_slots.acquire(blocking=False):
             return None, None, None
@@ -221,6 +243,11 @@ class MessageHandler:
         return (f'🌐 {html.escape(translation)}' if translation else None), spam, language
 
     def forward_spam(self, message, msg_text, msg_caption, spam_info, start_time):
+        if self.inbox:
+            with get_db_connection(self.db_path) as db:
+                self.inbox.record(db.cursor(), message, message.from_user.id, 'hold', spam=spam_info)
+            if not self.group_id:
+                return
         # Get spam topic ID from cache
         spam_topic_id = self.cache.get("spam_topic_id")
         if spam_topic_id is None:
@@ -375,7 +402,7 @@ class MessageHandler:
                                       _("⚠️ Your message was not sent. Please complete verification first."),
                                       reply_to_message_id=message.message_id)
                 return False
-            elif pending_type in ("button", "emoji"):
+            elif pending_type in ("button", "emoji", "turnstile", "slider"):
                 self.bot.send_message(message.chat.id,
                                       _("⚠️ Your message was not sent. Please complete verification first."),
                                       reply_to_message_id=message.message_id)
@@ -519,7 +546,7 @@ class MessageHandler:
 
     def _fallback_forward_to_general(self, message: Message, error: Exception) -> None:
         """Notify operators and dump the original message into General."""
-        if getattr(message, "_verification_replay", False):
+        if getattr(message, "_verification_replay", False) or getattr(message, "_approved", False):
             logger.warning("Skipped unavailable pending message %s", message.message_id)
             return
         logger.error(_("Failed to forward message from user {}").format(message.from_user.id))
@@ -625,6 +652,8 @@ class MessageHandler:
                                                       user_id, None, reply_id)
                 self._store_forward_mappings(
                     cursor, message.message_id, fwd_msgs, message.message_thread_id, True)
+                if self.inbox:
+                    self.inbox.record(cursor, message, user_id, 'group', translation)
                 self.after_reply_sent(cursor, user_id, message.message_thread_id)
                 if self.reaction_ack is not None:
                     self.reaction_ack.ack(self.group_id, message.message_id)

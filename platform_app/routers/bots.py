@@ -20,6 +20,7 @@ class CreateBotBody(BaseModel):
     token: str = Field(min_length=8, max_length=256)
     language: Literal["zh_CN", "en_US", "ja_JP"] = "zh_CN"
     group_id: int | None = Field(default=None, lt=0, ge=-(2**52))
+    panel_only: bool = False
     tg_api_url: str = ""
 
     @field_validator("tg_api_url")
@@ -37,6 +38,7 @@ class UpdateBotBody(BaseModel):
     token: str | None = Field(default=None, min_length=8, max_length=256)
     language: Literal["zh_CN", "en_US", "ja_JP"] | None = None
     group_id: int | None = Field(default=None, lt=0, ge=-(2**52))
+    panel_only: bool | None = None
     tg_api_url: str | None = None
 
     @field_validator("tg_api_url")
@@ -107,6 +109,14 @@ def update_bot(body: UpdateBotBody, request: Request, bot=Depends(get_owned_bot)
         if manager.master_id and manager.master_id in (
                 str(current["tg_bot_id"]), (values.get("token") or "").partition(":")[0]):
             raise HTTPException(409, MASTER_CONFLICT)
+        if values.get('panel_only') is None:
+            values.pop('panel_only', None)
+        if values.get('panel_only'):
+            if values.get('group_id'):
+                raise HTTPException(422, '请选择一种收件方式')
+            values['group_id'] = None
+        elif values.get('group_id'):
+            values['panel_only'] = False
         proposed = {**current, **values}
         if "token" in values:
             proposed["encrypted_token"] = encrypt_bot_token(values.pop("token"))
