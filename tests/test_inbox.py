@@ -108,6 +108,7 @@ def test_failed_release_stays_in_queue(api, hosted, monkeypatch):
     configure(api, first_link=True)
     deliver(api, bot, inbound(10, 'https://example.org'))
     row = items(api, kind='hold')[0]
+    api.post(BASE+'/auto-responses', json={'key': 'https://example.org', 'value': '欢迎'}).raise_for_status()
     sent.clear()
 
     def fail(*args, **kwargs):
@@ -119,7 +120,8 @@ def test_failed_release_stays_in_queue(api, hosted, monkeypatch):
         assert review(api, row, scope=bot['group_id']).status_code == 502
     assert not sent and not items(api) and items(api, kind='hold') == [row]
     review(api, row, scope=bot['group_id']).raise_for_status()
-    assert len(items(api)) == 1 and not items(api, kind='hold')
+    assert [r['origin'] for r in items(api)] == ['auto', 'in'] and not items(api, kind='hold')
+    assert sent.count((123, '欢迎')) == 1
 
 
 def test_moderation_feedback_and_ban(api, panel):
@@ -193,9 +195,23 @@ def test_profile_archive_and_scope(api,panel,monkeypatch):
     assert photo['id']==items(api,kind='links')[0]['id']
     assert items(api)[0]['body']=='现在不在线，已收到你的留言。'
     monkeypatch.setattr(TeleBot,'get_file',lambda *args: SimpleNamespace(file_path='file',file_size=4))
-    monkeypatch.setattr(TeleBot,'download_file',lambda *args: b'data')
+    from unittest.mock import MagicMock
+    stream = MagicMock(status_code=200)
+    stream.__enter__.return_value = stream
+    stream.iter_content.return_value = [b'da', b'ta']
+    fetch = MagicMock(return_value=stream)
+    monkeypatch.setattr('requests.get', fetch)
+    monkeypatch.setattr(TeleBot, 'download_file', lambda *a: pytest.fail('Unbounded download'))
     url = BOX+'/photos/'+str(photo['id'])
-    assert api.get(url).content==b'data'
+    assert api.get(url).content == b'data'
+    assert fetch.call_args.args[0].startswith('https://api.telegram.org/file/bot')
+    assert fetch.call_args.kwargs['stream'] and not fetch.call_args.kwargs['allow_redirects']
+    assert fetch.call_args.kwargs['timeout']
+    api.put(BASE, json={'tg_api_url': 'https://telegram.example.org/root'}).raise_for_status()
+    assert api.get(url).content == b'data'
+    assert fetch.call_args.args[0].startswith('https://telegram.example.org/root/file/bot')
+    stream.iter_content.return_value = [b'x' * 65536] * 161
+    assert api.get(url).status_code == 413
     api.headers.pop('Authorization')
     assert api.get(url).status_code==401 and api.get(BOX).status_code==401
     assert api.get(path).status_code==200
@@ -295,3 +311,115 @@ def test_verification_locked_after_three_attempts(api,panel):
     path='/api/public/verify/'+bot['bot_uid']
     assert [api.post(path,json=data).status_code for _ in range(4)]==[422,422,410,410]
     assert not items(api) and not engine.captcha_manager.get_pending(123)
+
+
+def test_retried_delivery_preserves_edits_and_counts_once(api, hosted):
+    bot, engine, sent = hosted
+    original = inbound(20, 'before')
+    deliver(api, bot, original)
+    deliver(api, bot, {'update_id': 21, 'edited_message': inbound(20, 'after')['message']})
+    reply = group_message(bot, 22, 'answer', 456)
+    deliver(api, bot, reply)
+    # Simulate a service restart that has lost the dispatcher's in-memory update IDs.
+    dispatcher = api.app.state.manager.dispatcher
+    with dispatcher.condition:
+        dispatcher.recent.clear()
+    deliver(api, bot, original)
+    deliver(api, bot, reply)
+    assert sent == [(bot['group_id'], 'before'), (123, 'answer')]
+    assert [row['body'] for row in items(api)] == ['answer', 'after']
+    stats = api.get(BASE+'/stats').json()
+    assert stats['incoming_today'] == stats['outgoing_today'] == 1
+
+
+def test_first_accepted_message_edited_after_a_hold(api, panel):
+    bot, _, _sent = panel
+    configure(api, first_link=True)
+    deliver(api, bot, inbound(1, 'https://example.org'))
+    deliver(api, bot, inbound(2, 'hello'))
+    deliver(api, bot, {'update_id': 3, 'edited_message': inbound(2, 'https://example.com')['message']})
+    assert [row['body'] for row in items(api)] == ['hello']
+    assert len(items(api, kind='hold')) == 2
+
+
+def test_feedback_can_be_corrected_after_release(api, panel):
+    from contextlib import closing
+    bot, engine, _sent = panel
+    configure(api, first_link=True)
+    deliver(api, bot, inbound(1, 'https://example.org'))
+    review(api, items(api, kind='hold')[0]).raise_for_status()
+    accepted = items(api)[0]
+    review(api, accepted, 'spam').raise_for_status()
+    with closing(engine.database.get_connection()) as db:
+        assert db.execute('SELECT message,label FROM desk_feedback').fetchall() == [(accepted['id'], 1)]
+
+
+def test_missing_spam_topic_never_posts_to_general(api, hosted):
+    bot, engine, sent = hosted
+    configure(api, first_link=True)
+    engine.cache.delete('spam_topic_id')
+    deliver(api, bot, inbound(1, 'https://example.org'))
+    assert not sent and len(items(api, kind='hold')) == 1
+
+
+def test_unavailable_topic_keeps_private_message_out_of_general(api, hosted, monkeypatch):
+    from tests.helpers import make_api_error
+
+    bot, engine, sent = hosted
+    def fail(*args, **kwargs):
+        raise make_api_error('Bad Request: topic closed', 400)
+
+    monkeypatch.setattr(engine.message_handler, '_send_message_by_type', fail)
+    monkeypatch.setattr(engine.bot, 'forward_message', lambda *args, **kwargs: sent.append('general'))
+    deliver(api, bot, inbound(1, 'hello'))
+    assert not sent and items(api)[0]['body'] == 'hello'
+    assert '未能同步' in items(api)[0]['reason']
+    api.post(BOX+'/reply/123', json={'text':'received', 'scope':bot['group_id']}).raise_for_status()
+    assert sent == [(123, 'received')]
+    assert not api.get(BOX+'?pending=true').json()['items']
+
+
+def test_missing_group_topic_keeps_inbox_and_allows_review(api, hosted, monkeypatch):
+    bot, engine, _sent = hosted
+    monkeypatch.setattr(engine.message_handler, '_get_or_create_thread', lambda *a: None)
+    configure(api, first_link=True)
+    deliver(api, bot, inbound(1, 'hello'))
+    assert items(api)[0]['body'] == 'hello'
+    assert api.get(BOX+'?pending=true').json()['items'][0]['uid'] == 123
+    deliver(api, bot, {'update_id': 2, 'edited_message': inbound(1, 'updated')['message']})
+    assert items(api)[0]['body'] == 'updated'
+    deliver(api, bot, {'update_id': 3, 'edited_message': inbound(1, 'https://example.org')['message']})
+    review(api, items(api, kind='hold')[0], scope=bot['group_id']).raise_for_status()
+    assert not items(api, kind='hold') and items(api)[0]['body'] == 'https://example.org'
+    assert api.get(BASE+'/stats').json()['incoming_today'] == 1
+
+
+def test_web_challenge_expires_when_message_buffer_is_lost(api, panel):
+    bot, engine, _sent = panel
+    api.put(BASE+'/captcha', json={'methods':['slider']}).raise_for_status()
+    deliver(api, bot, inbound(1, 'first'))
+    token = engine.captcha_manager.get_pending(123)['answer']
+    for enabled in [False, True]:
+        api.post(BASE+'/toggle', json={'enabled': enabled}).raise_for_status()
+    path = '/api/public/verify/'+bot['bot_uid']
+    assert api.post(path, json={'challenge':token}).status_code == 410
+    deliver(api, bot, inbound(2, 'again'))
+    new = api.app.state.manager.instances[1]
+    current = new.captcha_manager.get_pending(123)['answer']
+    assert current != token
+    data = {'challenge':current, 'answer':str(new.cache.get('web_'+current)[1])}
+    api.post(path, json=data).raise_for_status()
+    assert [row['body'] for row in items(api)] == ['again']
+
+
+def test_paused_bot_upgraded_before_next_start(api, panel):
+    from contextlib import closing
+    bot, engine, _sent = panel
+    api.post(BASE+'/toggle', json={'enabled': False}).raise_for_status()
+    with closing(engine.database.get_connection()) as db:
+        db.executescript('DROP TABLE desk_settings; DROP TABLE desk_messages;')
+    manager = api.app.state.manager
+    manager.restore()
+    assert not manager.instances and manager.row(bot['id'])['status'] == 'stopped'
+    assert api.get(BOX).raise_for_status().json()['items'] == []
+    assert api.get(BOX+'/settings').raise_for_status().json()['presence'] == 'online'

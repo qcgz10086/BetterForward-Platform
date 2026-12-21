@@ -915,8 +915,9 @@ class CommandHandler:
                     self.message_handler.forward_spam(message, text, caption, spam, time.time())
                     return
                 if not found:
-                    if not self.group_id and inbox.has_original(db_cursor, message, accepted=True):
-                        inbox.record(db_cursor, message, user_id, 'in', translation)
+                    if inbox.has_original(db_cursor, message, accepted=True):
+                        reason = '话题消息不可用，编辑仅保存在面板' if self.group_id else None
+                        inbox.record(db_cursor, message, user_id, 'in', translation, reason=reason)
                         if language:
                             self.message_handler.remember_language(message, language)
                     else:

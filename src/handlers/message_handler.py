@@ -108,12 +108,17 @@ class MessageHandler:
 
         logger.info('Received %s from user %s', message.content_type, message.from_user.id)
 
+        approved = getattr(message, '_approved', False)
+        # Dispatcher deduplication is volatile. A retried original must not replace later edits.
+        if self.inbox and not approved and self.inbox.has_original(cursor, message):
+            return
+
         # Ban first: never start or complete captcha / TGuard for blocked users.
         if self._reject_blocked_user(message, cursor, start_time):
             return
 
         # Captcha handler
-        if not getattr(message, '_approved', False) and not self._check_captcha(message, cursor, db):
+        if not approved and not self._check_captcha(message, cursor, db):
             processing_time = (time.time() - start_time) * 1000
             logger.info(_("Message from user {} blocked by captcha ({:.2f}ms)").format(
                 message.from_user.id, processing_time))
@@ -148,12 +153,7 @@ class MessageHandler:
             return
 
         saved_translation = translation
-        auto_response = self._handle_auto_response(message, db)
-
-        # Forward message to group
-        thread_id = self._get_or_create_thread(message, cursor, db)
-        if thread_id is None:
-            return
+        auto_response = None if approved else self._handle_auto_response(message, db)
 
         # Keep the original delivery independent of any extra translation messages.
         # Telegram's copyMessage on verification replay also needs a separate reply.
@@ -163,17 +163,28 @@ class MessageHandler:
             msg_text, msg_caption = self.append_translation(msg_text, msg_caption, translation)
             translation = None
 
-        # Forward the message (may recreate topic and return a new thread_id)
-        fwd_msg, thread_id = self._forward_to_group(message, msg_text, msg_caption, thread_id, cursor, db)
-        if fwd_msg is None:
+        fwd_msg = None
+        try:
+            thread_id = self._get_or_create_thread(message, cursor, db)
+            if thread_id is not None:
+                fwd_msg, thread_id = self._forward_to_group(message, msg_text, msg_caption, thread_id, cursor, db)
+        except (ApiException, RequestException) as exc:
+            if not self.inbox or getattr(exc, 'error_code', None) == 401:
+                raise
+            logger.warning('Topic delivery failed for message %s', message.message_id)
+        # A failed live copy may mean the visitor deleted the original during verification.
+        if fwd_msg is None and (not self.inbox or approved or getattr(message, '_verification_replay', False)):
             return
 
         if self.inbox:
-            self.inbox.record(cursor, message, message.from_user.id, 'in', saved_translation)
+            reason = '未能同步到话题群，已保存在面板' if fwd_msg is None else None
+            self.inbox.record(cursor, message, message.from_user.id, 'in', saved_translation, reason=reason)
+            if approved:
+                auto_response = self._handle_auto_response(message, db)
             self.inbox.automatic(cursor, message.from_user.id, auto_response)
         if language:
             self.remember_language(message, language)
-        if translation:
+        if translation and fwd_msg is not None:
             self._send_translation_reply(cursor, message.message_id, thread_id, fwd_msg.message_id, translation)
 
         record_incoming(cursor, message.from_user.id, self._time_zone(),
@@ -181,7 +192,7 @@ class MessageHandler:
         if self.reaction_ack is not None:
             self.reaction_ack.ack(message.chat.id, message.message_id)
 
-        if auto_response is not None:
+        if auto_response is not None and fwd_msg is not None:
             self._send_auto_response(self.group_id, auto_response, thread_id=thread_id,
                                      label=_("[Auto Response]"))
 
@@ -250,6 +261,9 @@ class MessageHandler:
                 return
         # Get spam topic ID from cache
         spam_topic_id = self.cache.get("spam_topic_id")
+        if self.inbox and not spam_topic_id:
+            logger.warning('No spam topic available. Message retained in the inbox review queue.')
+            return
         if spam_topic_id is None:
             # Fallback to main topic if spam topic not configured
             spam_topic_id = None
@@ -284,6 +298,8 @@ class MessageHandler:
                     except Exception as retry_error:
                         logger.error(
                             _("Failed to recreate spam topic and forward message: {}").format(str(retry_error)))
+                        if self.inbox:
+                            return
                         # Fallback to main topic
                         self.bot.send_message(
                             self.group_id,
@@ -545,9 +561,11 @@ class MessageHandler:
         return thread_id
 
     def _fallback_forward_to_general(self, message: Message, error: Exception) -> None:
-        """Notify operators and dump the original message into General."""
-        if getattr(message, "_verification_replay", False) or getattr(message, "_approved", False):
-            logger.warning("Skipped unavailable pending message %s", message.message_id)
+        """Only standalone bots without a review inbox may forward to General."""
+        if self.inbox or getattr(message, "_verification_replay", False):
+            if self.inbox and getattr(error, 'error_code', None) == 401:
+                raise error
+            logger.warning("Skipped delivery to General for message %s", message.message_id)
             return
         logger.error(_("Failed to forward message from user {}").format(message.from_user.id))
         logger.error(error)
@@ -641,6 +659,8 @@ class MessageHandler:
             user_id = user_id[0] if user_id is not None else None
 
         if user_id is not None:
+            if self.inbox and self.inbox.has_group_reply(cursor, user_id, message.message_id):
+                return
             self.cache.set(f"threadid_{message.message_thread_id}_userid", user_id)
             reply_id = self._get_reply_id(message, message.message_thread_id, cursor, in_group=True)
             translation, _spam, _language = self.prepare_forward(message, user_id, False, cursor)

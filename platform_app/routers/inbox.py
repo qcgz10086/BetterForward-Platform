@@ -4,9 +4,12 @@ import html
 import json
 from types import SimpleNamespace
 from typing import Literal
+from urllib.parse import quote
 
+import requests
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
+from telebot import apihelper
 from telebot.types import Message
 
 from platform_app.deps import get_owned_bot
@@ -119,6 +122,32 @@ def messages(request: Request, uid: int | None = None, q: str = Query('', max_le
         return {'items': [event(r) for r in rows[:50]], 'more': len(rows)>50, 'scope': scope}
 
 
+MAX_ATTACHMENT = 10 * 1024 * 1024
+
+
+def download_attachment(client, base_url, file_id):
+    info = client.get_file(file_id)
+    if info.file_size and info.file_size > MAX_ATTACHMENT:
+        raise HTTPException(413, '附件超过 10 MiB')
+    # TeleBot.download_file uses a process-wide file host and buffers the entire response.
+    root = (base_url or 'https://api.telegram.org').rstrip('/').removesuffix('/bot{0}/{1}')
+    path = info.file_path
+    if not path or any(part in ('', '.', '..') for part in path.split('/')):
+        raise HTTPException(502, 'Telegram 未提供有效的附件路径')
+    url = f'{root}/file/bot{client.token}/{quote(path)}'
+    data = bytearray()
+    with requests.get(url, stream=True, timeout=(5, 15), allow_redirects=False, proxies=apihelper.proxy) as remote:
+        if remote.status_code != 200:
+            raise HTTPException(502, '暂时无法从 Telegram 获取附件')
+        for chunk in remote.iter_content(65536):
+            if len(data) + len(chunk) > MAX_ATTACHMENT:
+                raise HTTPException(413, '附件超过 10 MiB')
+            data.extend(chunk)
+    if not data or (info.file_size and len(data) != info.file_size):
+        raise HTTPException(502, '附件下载不完整，请重试')
+    return bytes(data)
+
+
 @router.get(BASE + '/photos/{item_id}')
 def photo(item_id: int, request: Request, bot=Depends(get_owned_bot)):
     manager = request.app.state.manager
@@ -128,16 +157,14 @@ def photo(item_id: int, request: Request, bot=Depends(get_owned_bot)):
                             (item_id, row['group_id'] or 0)).fetchone()
         if not result or not result[0]:
             raise HTTPException(404, '附件不存在')
-        try:
-            with manager.client(row) as client:
-                info = client.get_file(result[0])
-                if not info.file_size or info.file_size > 10*1024*1024:
-                    raise HTTPException(413, '附件超过 10 MiB')
-                data = client.download_file(info.file_path)
-        except HTTPException:
-            raise
-        except Exception:
-            raise HTTPException(502, '暂时无法从 Telegram 获取附件') from None
+    # Release the tenant lock before fetching the file so slow media cannot block replies.
+    try:
+        with manager.client(row) as client:
+            data = download_attachment(client, row['tg_api_url'], result[0])
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, '暂时无法从 Telegram 获取附件') from None
     media_type = 'image/jpeg' if result[1] == 'photo' else 'application/octet-stream'
     return Response(data, media_type=media_type, headers={'Cache-Control':'private, no-store',
                     'X-Content-Type-Options':'nosniff', 'Content-Security-Policy':"default-src 'none'"})
@@ -192,8 +219,8 @@ def reply(uid: int, body: Reply, request: Request, bot=Depends(get_owned_bot)):
 @router.post(BASE + '/send-photo/{uid}')
 def send_photo(uid: int, request: Request, scope: int = Form(...), image: UploadFile = File(...),
                bot=Depends(get_owned_bot)):
-    data = image.file.read(10*1024*1024+1)
-    if len(data) > 10*1024*1024:
+    data = image.file.read(MAX_ATTACHMENT + 1)
+    if len(data) > MAX_ATTACHMENT:
         raise HTTPException(413, '图片不能超过 10 MiB')
     if not data.startswith((b'\xff\xd8\xff', b'\x89PNG\r\n\x1a\n')):
         raise HTTPException(422, '请选择 JPEG 或 PNG 图片')
@@ -260,6 +287,7 @@ def review(item_id: int, body: Decision, request: Request, bot=Depends(get_owned
         with engine.captcha_manager.user_lock(uid):
             if not db.execute(query, params).fetchone():
                 raise HTTPException(409, '消息已变更，请刷新')
+            sample_id = item_id
             if body.action == 'release':
                 if row['origin'] != 'hold':
                     raise HTTPException(409, '已放行')
@@ -276,15 +304,18 @@ def review(item_id: int, body: Decision, request: Request, bot=Depends(get_owned
                     engine.command_handler.handle_edit(message)
                 else:
                     engine.message_handler.handle_message(message)
-                if db.execute(query, params).fetchone():
+                accepted = db.execute("SELECT id FROM desk_messages WHERE scope=? AND uid=? AND mid=? AND origin='in'",
+                                      (body.scope, uid, row['mid'])).fetchone()
+                if not accepted or db.execute("SELECT 1 FROM desk_messages WHERE id=?", (item_id,)).fetchone():
                     raise HTTPException(502, '消息未放行，已保留在拦截箱')
+                sample_id = accepted['id']
             elif row['origin'] == 'hold':
                 if body.action != 'spam':
                     raise HTTPException(422, '请使用放行')
                 db.execute('DELETE FROM desk_messages WHERE id=?', (item_id,))
             if row['body']:
                 db.execute('INSERT OR REPLACE INTO desk_feedback(scope,message,label,body) VALUES(?,?,?,?)',
-                           (body.scope, item_id, int(body.action == 'spam'), row['body'][:512]))
+                           (body.scope, sample_id, int(body.action == 'spam'), row['body'][:512]))
                 db.execute('DELETE FROM desk_feedback WHERE scope=? AND id NOT IN '
                            '(SELECT id FROM desk_feedback WHERE scope=? ORDER BY id DESC LIMIT 200)',
                            (body.scope, body.scope))

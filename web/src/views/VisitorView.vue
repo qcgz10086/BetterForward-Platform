@@ -87,7 +87,7 @@ onMounted(async()=>{
       <p class="muted">@{{ page.username }} · {{ state[page.presence] }}</p>
       <p v-if="page.introduction" class="intro">{{ page.introduction }}</p>
       <p v-if="page.hours" class="muted">{{ page.hours }}</p>
-      <a class="btn primary" :href="'https://t.me/'+page.username+'?start=profile'">{{ page.button }} <ArrowUpRight :size="17"/></a>
+      <a class="btn primary" :href="'https://t.me/'+page.username">{{ page.button }} <ArrowUpRight :size="17"/></a>
     </article>
     <article v-else-if="view==='visitor'" :class="['panel',personal?.color]">
       <template v-if="personal">

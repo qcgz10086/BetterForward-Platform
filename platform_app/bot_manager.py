@@ -241,9 +241,9 @@ class BotManager:
         return self.public_bot(self.row(bot_id))
 
     def restore(self):
+        # Paused bots also need the current storage schema for read-only console access.
         for row in list(self.routes.values()):
-            if row["is_enabled"]:
-                self.reload_bot(row["id"])
+            self.reload_bot(row["id"])
 
     def _activate(self, row):
         bot_id = row["id"]
@@ -309,6 +309,9 @@ class BotManager:
                 instance.admin_handler.hosted_broadcast = self.broadcasts.submit_from_chat
                 instance.message_handler.inbox = Inbox(instance, row, self.settings.public_base_url)
                 instance.captcha_manager.web_challenge = instance.message_handler.inbox.challenge
+                # Web challenges must not outlive the in-memory messages awaiting replay.
+                for method in ('slider', 'turnstile'):
+                    instance.cache.set(f'captcha_revision_{method}', secrets.token_bytes(16))
                 config, encrypted_key, _ = load_ai(bot_id)
                 instance.message_handler.ai = assistant(config, encrypted_key)
                 self.instances[bot_id] = instance

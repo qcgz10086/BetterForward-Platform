@@ -106,6 +106,10 @@ class Inbox:
                           'AND origin IN (?,?)', (self.scope, message.chat.id, message.message_id,
                                                  'in', 'in' if accepted else 'hold')).fetchone()
 
+    def has_group_reply(self, db, uid, mid):
+        return db.execute("SELECT 1 FROM desk_messages WHERE scope=? AND uid=? AND origin='group' AND mid=?",
+                          (self.scope, uid, mid)).fetchone()
+
     def challenge(self, uid, method):
         from platform_app.verification import issue
         issue(self.engine, self.base, self.uid, uid, method)
@@ -140,15 +144,15 @@ class Inbox:
     def detect(self, cursor, message):
         return filtering.detect(cursor, self.scope, message, self.config, self.engine.keyword_detector)
 
-    def record(self, cursor, message, uid, origin, translation=None, spam=None):
+    def record(self, cursor, message, uid, origin, translation=None, spam=None, reason=None):
         if origin in ('in', 'hold'):
             user = message.from_user
             name = ' '.join(filter(None, [user.first_name, user.last_name]))
             cursor.execute('''INSERT INTO desk_people(scope,uid,name,username,first_mid)
                 VALUES(?,?,?,?,CASE WHEN NOT EXISTS(SELECT 1 FROM user_stats WHERE user_id=?) THEN ? END)
-                ON CONFLICT(scope,uid) DO UPDATE SET name=excluded.name,username=excluded.username''',
-                (self.scope, uid, name, user.username, uid, message.message_id))
-        reason = None
+                ON CONFLICT(scope,uid) DO UPDATE SET name=excluded.name,username=excluded.username,
+                first_mid=coalesce(excluded.first_mid, desk_people.first_mid)''',
+                (self.scope, uid, name, user.username, uid, message.message_id if origin == 'in' else None))
         if spam is not None:
             reason = spam.get('detector', '广告')
             if 'confidence' in spam:
