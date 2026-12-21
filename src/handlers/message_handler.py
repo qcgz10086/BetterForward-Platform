@@ -661,6 +661,7 @@ class MessageHandler:
         if user_id is not None:
             if self.inbox and self.inbox.has_group_reply(cursor, user_id, message.message_id):
                 return
+            through = self.inbox.latest_incoming(cursor, user_id) if self.inbox else None
             self.cache.set(f"threadid_{message.message_thread_id}_userid", user_id)
             reply_id = self._get_reply_id(message, message.message_thread_id, cursor, in_group=True)
             translation, _spam, _language = self.prepare_forward(message, user_id, False, cursor)
@@ -673,7 +674,7 @@ class MessageHandler:
                 self._store_forward_mappings(
                     cursor, message.message_id, fwd_msgs, message.message_thread_id, True)
                 if self.inbox:
-                    self.inbox.record(cursor, message, user_id, 'group', translation)
+                    self.inbox.record(cursor, message, user_id, 'group', translation, through=through)
                 self.after_reply_sent(cursor, user_id, message.message_thread_id)
                 if self.reaction_ack is not None:
                     self.reaction_ack.ack(self.group_id, message.message_id)

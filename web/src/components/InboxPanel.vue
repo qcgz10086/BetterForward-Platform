@@ -35,6 +35,16 @@ const loading = ref(false)
 const failure = ref('')
 const notice = ref('')
 const drafts = ref<Record<number,string>>({})
+const draftThrough: Record<number,number> = {}
+let photoThrough=0
+function visibleThrough() {
+  return records.value[0]?.id ?? 0
+}
+function trackDraft(uid:number, text:string) {
+  if(text.trim()) draftThrough[uid] ??= visibleThrough()
+  else delete draftThrough[uid]
+  drafts.value[uid]=text
+}
 const {busy,error,run} = useFeedback()
 const dialog = ref<HTMLDialogElement>()
 const image = ref('')
@@ -45,6 +55,7 @@ function chooseFile() {
   if(upload.value) upload.value.value=''
   if(!file) return
   if(file.size>10*1024*1024) {error.value='图片不能超过 10 MiB';return}
+  photoThrough=visibleThrough()
   attachment.value=file
 }
 const chat = computed(()=>mode.value==='all' && !!selected.value)
@@ -117,15 +128,20 @@ function send() {
     const body=new FormData()
     body.set('image',file)
     body.set('scope',String(scope))
+    body.set('through',String(photoThrough))
     await api(base+'/send-photo/'+uid,'POST',body)
     if(file===attachment.value) attachment.value=undefined
     await refresh()
   })
   const text=drafts.value[uid]
+  const through=draftThrough[uid] ?? visibleThrough()
   return run(async()=>{
-    const result = await api(base+'/reply/'+uid,'POST',{scope,text})
-    if (drafts.value[uid]===text) delete drafts.value[uid]
-    notice.value=result.warning || ''
+    const result = await api(base+'/reply/'+uid,'POST',{scope,text,through})
+    if (drafts.value[uid]===text) {
+      delete drafts.value[uid]
+      delete draftThrough[uid]
+    }
+    if(selected.value?.uid===uid) notice.value=result.warning || ''
     await refresh()
   })
 }
@@ -235,7 +251,7 @@ onUnmounted(()=>{unloaded=true;clearInterval(timer);clearTimeout(delay);releaseI
           <input type="file" hidden ref="upload" accept="image/png,image/jpeg" @change="chooseFile" />
           <button type="button" class="icon-btn" :disabled="busy" aria-label="选择图片" @click="upload?.click()"><Image :size="17"/></button>
           <button type="button" class="picked" v-if="attachment" @click="attachment=undefined">{{attachment.name}} ×</button>
-          <textarea v-else v-model="drafts[selected.uid]" maxlength="4096" aria-label="回复消息" rows="2" placeholder="输入回复，Ctrl + Enter 发送" @keydown.ctrl.enter.prevent="send"/>
+          <textarea v-else :value="drafts[selected.uid]" @input="trackDraft(selected.uid, ($event.target as HTMLTextAreaElement).value)" maxlength="4096" aria-label="回复消息" rows="2" placeholder="输入回复，Ctrl + Enter 发送" @keydown.ctrl.enter.prevent="send"/>
           <button class="btn primary" :disabled="busy || (!attachment && !drafts[selected.uid]?.trim()) || bot.status!=='running' || !!selected.banned"><Send :size="15"/>{{selected.banned?'已封禁':bot.status==='running'?'发送':'已暂停'}}</button>
         </form>
       </div>

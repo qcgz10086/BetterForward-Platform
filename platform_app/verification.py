@@ -1,5 +1,6 @@
 """Single-use web verification tied to an existing Telegram captcha session."""
 import base64
+from contextlib import contextmanager
 import os
 import secrets
 import struct
@@ -62,47 +63,62 @@ def verify_turnstile(answer, token, base):
             and result.get('hostname') == urlsplit(base).hostname and result.get('cdata') == token)
 
 
+EXPIRED = '验证已失效，请返回 Telegram 重新发送私信'
+
+
+@contextmanager
+def active_challenge(manager, bot_uid, token):
+    row = manager.routes.get(bot_uid)
+    if not row or row['status'] != 'running':
+        raise HTTPException(410, EXPIRED)
+    bot_id = row['id']
+    with tenant(manager, bot_id) as (_, cache, engine):
+        row = manager.routes.get(bot_uid)
+        entry = cache.get('web_' + token)
+        if not row or row['status'] != 'running' or not engine or not entry:
+            raise HTTPException(410, EXPIRED)
+        uid, target = entry
+        captcha = engine.captcha_manager
+        with captcha.user_lock(uid), tenant_db(manager, bot_id) as db:
+            pending = captcha.get_pending(uid)
+            if (not pending or pending.get('answer') != token or pending['type'] not in ('slider', 'turnstile')
+                    or is_user_blocked(db, uid)):
+                raise HTTPException(410, EXPIRED)
+            yield captcha, cache, db, uid, target, pending
+
+
 @router.post('/api/public/verify/{bot_uid}')
 def verify(bot_uid: str, body: Verification, request: Request, response: Response):
     response.headers['Cache-Control'] = 'no-store'
     manager = request.app.state.manager
-    row = manager.routes.get(bot_uid)
-    expired = HTTPException(410, '验证已失效，请返回 Telegram 重新发送私信')
-    if not row or row['status'] != 'running':
-        raise expired
     token = body.challenge
-    key = 'web_' + token
-    bot_id = row['id']
-    with tenant(manager, bot_id) as (_, cache, engine):
-        entry = cache.get(key)
-        if not engine or not entry:
-            raise expired
-        uid, target = entry
-        captcha = engine.captcha_manager
-        with captcha.user_lock(uid):
-            pending = captcha.get_pending(uid)
-            if not pending or pending['answer'] != token or pending['type'] not in ('slider','turnstile'):
-                raise expired
-            method = pending['type']
-            if body.answer is None:
-                if method == 'slider':
-                    return {'method': method, 'image': puzzle(target)}
-                return {'method': method, 'sitekey': os.getenv('TURNSTILE_SITE_KEY')}
-            if method == 'slider':
-                passed = (body.answer.isascii() and body.answer.isdecimal() and len(body.answer) <= 3
-                          and abs(int(body.answer) - target) <= 5)
-            else:
-                passed = verify_turnstile(body.answer, token, manager.settings.public_base_url)
-            if not passed:
-                attempts = cache.incr('attempt_' + token, default=0)
-                cache.touch('attempt_' + token, expire=300)
-                if attempts >= 3:
-                    captcha.clear_pending(uid)
-                    cache.delete(key)
-                    raise expired
-                raise HTTPException(422, f'验证未通过，还可尝试 {3-attempts} 次')
-            with tenant_db(manager, bot_id) as db:
-                if is_user_blocked(db, uid) or captcha.get_pending(uid) != pending or not cache.delete(key):
-                    raise expired
-                captcha.set_user_verified(uid, db)
-                return {'ok': True}
+    with active_challenge(manager, bot_uid, token) as (_, _, _, uid, target, pending):
+        method = pending['type']
+
+    # Leave the bot available for moderation while Cloudflare processes the request.
+    if body.answer is None:
+        if method == 'slider':
+            return {'method': method, 'image': puzzle(target)}
+        return {'method': method, 'sitekey': os.getenv('TURNSTILE_SITE_KEY')}
+    if method == 'slider':
+        passed = (body.answer.isascii() and body.answer.isdecimal() and len(body.answer) <= 3
+                  and abs(int(body.answer) - target) <= 5)
+    else:
+        passed = verify_turnstile(body.answer, token, manager.settings.public_base_url)
+
+    with active_challenge(manager, bot_uid, token) as (captcha, cache, db, visitor, position, current):
+        if (visitor, position, current) != (uid, target, pending):
+            raise HTTPException(410, EXPIRED)
+        key = 'web_' + token
+        if not passed:
+            attempts = cache.incr('attempt_' + token, default=0)
+            cache.touch('attempt_' + token, expire=300)
+            if attempts >= 3:
+                captcha.clear_pending(uid)
+                cache.delete(key)
+                raise HTTPException(410, EXPIRED)
+            raise HTTPException(422, f'验证未通过，还可尝试 {3-attempts} 次')
+        if not cache.delete(key):
+            raise HTTPException(410, EXPIRED)
+        captcha.set_user_verified(uid, db)
+        return {'ok': True}

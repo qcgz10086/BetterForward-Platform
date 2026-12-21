@@ -14,12 +14,14 @@ const props = defineProps<{bot:Bot}>()
 const path = '/api/bots/'+props.bot.id+'/inbox/settings'
 const address = location.origin+'/p/'+props.bot.bot_uid
 const form = ref<Settings>()
+const initial = ref<Settings>()
 const live = ref(false)
 const {busy,error,run} = useFeedback()
 function update(save=false) {
   return run(async()=>{
-    const result = await api<Settings>(path, save?'PUT':'GET', save?form.value:undefined)
+    const result = await api<Settings>(path, save?'PUT':'GET', save?{...form.value, expected:initial.value}:undefined)
     live.value = result.published
+    initial.value = {...result}
     form.value = result
   }, save?'已保存接待设置':'')
 }

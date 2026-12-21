@@ -57,6 +57,8 @@ def initialize_inbox(path):
         CREATE TABLE IF NOT EXISTS desk_feedback (
             id INTEGER PRIMARY KEY, scope INTEGER, message INTEGER UNIQUE, label INTEGER, body TEXT);
         ''')
+        if 'replied_through' not in {r[1] for r in db.execute('PRAGMA table_info(desk_messages)')}:
+            db.execute('ALTER TABLE desk_messages ADD COLUMN replied_through INTEGER')
 
 
 def preferences(db):
@@ -64,8 +66,9 @@ def preferences(db):
     return Preferences.model_validate_json(row[0]) if row else Preferences()
 
 
-def save_event(db, scope, uid, origin, body, *, message=None, translation=None, reason=None, kind='text', file_id=None):
-    mid = raw = None
+def save_event(db, scope, uid, origin, body, *, message=None, translation=None, reason=None,
+               kind='text', file_id=None, mid=None, through=None):
+    raw = None
     urls = [] if message else list(dict.fromkeys(filtering.LINK.findall(body)))
     if message:
         mid = message.message_id
@@ -80,13 +83,13 @@ def save_event(db, scope, uid, origin, body, *, message=None, translation=None, 
                 'message_id', 'date', 'chat', 'from', 'text', 'entities', 'caption', 'caption_entities',
                 'media_group_id', 'contact', 'photo', 'audio', 'video', 'voice', 'document', 'animation', 'sticker')}
             raw = json.dumps(data, ensure_ascii=False)
-    db.execute('''INSERT INTO desk_messages(scope,uid,origin,mid,kind,body,translation,links,file_id,created,reason,raw)
-                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,uid,origin,mid) DO UPDATE SET
+    db.execute('''INSERT INTO desk_messages(scope,uid,origin,mid,kind,body,translation,links,file_id,created,reason,raw,replied_through)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,uid,origin,mid) DO UPDATE SET
                   kind=excluded.kind,body=excluded.body,translation=excluded.translation,links=excluded.links,
                   file_id=excluded.file_id,edited=excluded.created,reason=excluded.reason,raw=excluded.raw,
                   revision=revision+1''',
                (scope, uid, origin, mid, kind, body, translation, json.dumps(urls, ensure_ascii=False),
-                file_id, int(time.time()), reason, raw))
+                file_id, int(time.time()), reason, raw, through))
 
 
 class Inbox:
@@ -98,8 +101,12 @@ class Inbox:
         with closing(sqlite3.connect(engine.db_path)) as db:
             self.config = preferences(db)
 
-    def template(self, cursor, uid, body):
-        save_event(cursor, self.scope, uid, 'template', body)
+    def latest_incoming(self, db, uid):
+        return db.execute("SELECT coalesce(max(id),0) FROM desk_messages WHERE scope=? AND uid=? AND origin='in'",
+                          (self.scope, uid)).fetchone()[0]
+
+    def template(self, cursor, uid, body, mid, through):
+        save_event(cursor, self.scope, uid, 'template', body, mid=mid, through=through)
 
     def has_original(self, db, message, accepted=False):
         return db.execute('SELECT 1 FROM desk_messages WHERE scope=? AND uid=? AND mid=? '
@@ -107,7 +114,7 @@ class Inbox:
                                                  'in', 'in' if accepted else 'hold')).fetchone()
 
     def has_group_reply(self, db, uid, mid):
-        return db.execute("SELECT 1 FROM desk_messages WHERE scope=? AND uid=? AND origin='group' AND mid=?",
+        return db.execute("SELECT 1 FROM desk_messages WHERE scope=? AND uid=? AND origin IN ('group','template') AND mid=?",
                           (self.scope, uid, mid)).fetchone()
 
     def challenge(self, uid, method):
@@ -126,10 +133,16 @@ class Inbox:
                 self.engine.bot.send_message(uid, '请先发送一条普通私信，再打开个人主页。')
                 return
         token = secrets.token_urlsafe(32)
-        self.engine.cache.set('profile_' + token, (uid, self.scope), expire=300)
+        cache = self.engine.cache
+        with self.engine.captcha_manager.user_lock(uid):
+            previous = cache.get(f'profile_current_{uid}')
+            if previous:
+                cache.delete('profile_' + previous)
+            cache.set('profile_' + token, (uid, self.scope), expire=300)
+            cache.set(f'profile_current_{uid}', token, expire=300)
         url = f'{self.base}/visitor/{self.uid}#{token}'
         button = types.InlineKeyboardButton('编辑个人主页', url=url)
-        self.engine.bot.send_message(uid, '此链接仅供本人使用，5 分钟内有效，请勿转发。',
+        self.engine.bot.send_message(uid, '请使用最新链接，5 分钟内有效。仅供本人使用，请勿转发。',
                                      reply_markup=types.InlineKeyboardMarkup().add(button))
 
     def greeting(self, chat):
@@ -144,7 +157,7 @@ class Inbox:
     def detect(self, cursor, message):
         return filtering.detect(cursor, self.scope, message, self.config, self.engine.keyword_detector)
 
-    def record(self, cursor, message, uid, origin, translation=None, spam=None, reason=None):
+    def record(self, cursor, message, uid, origin, translation=None, spam=None, reason=None, through=None):
         if origin in ('in', 'hold'):
             user = message.from_user
             name = ' '.join(filter(None, [user.first_name, user.last_name]))
@@ -163,7 +176,7 @@ class Inbox:
         if message.contact:
             body = f'{message.contact.first_name} {message.contact.phone_number}'
         save_event(cursor, self.scope, uid, origin, body, message=message,
-                   translation=html.unescape(translation) if translation else None, reason=reason)
+                   translation=html.unescape(translation) if translation else None, reason=reason, through=through)
         if origin == 'in':
             cursor.execute("DELETE FROM desk_messages WHERE scope=? AND uid=? AND origin='hold' AND mid=?",
                            (self.scope, uid, message.message_id))

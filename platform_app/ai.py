@@ -113,25 +113,33 @@ class Assistant:
     config: AIConfig
     key: str = field(repr=False)
 
+    def reply_language(self, user_id, cache, cursor):
+        if not self.config.translation:
+            return None
+        target = self.config.visitor_language
+        if target == 'auto':
+            previous = cache.get(f'ai_language_{user_id}')
+            target = previous[1] if isinstance(previous, tuple) else previous
+            if not target:
+                row = cursor.execute('SELECT language FROM user_stats WHERE user_id=?', (user_id,)).fetchone()
+                target = row[0] if row else None
+        return target if isinstance(target, str) and re.fullmatch(LANGUAGE, target) else None
+
     def process(self, message, user_id, incoming, cache, cursor):
         """Return translation, spam details and the language to remember after delivery."""
         original = message.text or message.caption
         moderate = incoming and self.config.moderation and not getattr(message, '_approved', False)
         if not original or not original.strip() or not (moderate or self.config.translation):
             return None, None, None
+        target = None
+        if self.config.translation:
+            target = self.config.admin_language if incoming else self.reply_language(user_id, cache, cursor)
+        return self.analyze(original, moderate, target, incoming)
+
+    def analyze(self, original, moderate, target, incoming):
+        if not moderate and not target:
+            return None, None, None
         try:
-            target = None
-            if self.config.translation:
-                target = self.config.admin_language if incoming else self.config.visitor_language
-                if target == 'auto':
-                    # Earlier beta builds stored the language alone.
-                    previous = cache.get(f'ai_language_{user_id}')
-                    target = previous[1] if isinstance(previous, tuple) else previous
-                    if not target:
-                        row = cursor.execute('SELECT language FROM user_stats WHERE user_id=?', (user_id,)).fetchone()
-                        target = row[0] if row else None
-                    if not target or not re.fullmatch(LANGUAGE, target):
-                        return None, None, None
             result = query(self.config, self.key, original, moderate, target)
             if moderate and result.score >= self.config.threshold:
                 return None, {'detector': 'AI', 'method': 'spam', 'confidence': result.score / 100}, None

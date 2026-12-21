@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 import html
 import json
-from types import SimpleNamespace
 from typing import Literal
 from urllib.parse import quote
 
@@ -50,15 +49,26 @@ def settings(request: Request, bot=Depends(get_owned_bot)):
         return preferences(db)
 
 
+class SettingsUpdate(Preferences):
+    expected: Preferences | None = None
+
+
 @router.put(BASE + '/settings')
-def update_settings(body: Preferences, request: Request, bot=Depends(get_owned_bot)):
+def update_settings(body: SettingsUpdate, request: Request, bot=Depends(get_owned_bot)):
     manager = request.app.state.manager
     with manager.lock(bot['id']):
         with tenant_db(manager, bot['id']) as db:
-            db.execute('INSERT OR REPLACE INTO desk_settings(id,config) VALUES(1,?)', (body.model_dump_json(),))
+            current = preferences(db)
+            changes = body.model_dump(exclude={'expected'}, exclude_unset=True)
+            if body.expected is not None:
+                changes = {k: v for k, v in changes.items() if v != getattr(body.expected, k)}
+                if any(getattr(current, k) not in (getattr(body.expected, k), v) for k, v in changes.items()):
+                    raise HTTPException(409, '接待设置已在其他页面修改，请保留需要的内容，重新读取后再保存。')
+            saved = current.model_copy(update=changes)
+            db.execute('INSERT OR REPLACE INTO desk_settings(id,config) VALUES(1,?)', (saved.model_dump_json(),))
         if engine := manager.instances.get(bot['id']):
-            engine.message_handler.inbox.config = body
-    return body
+            engine.message_handler.inbox.config = saved
+    return saved
 
 
 @router.get('/api/public/pages/{bot_uid}')
@@ -84,7 +94,7 @@ def conversations(request: Request, pending: bool = False, q: str = Query('', ma
         scope = manager.row(bot['id'])['group_id'] or 0
         rows = db.execute('''WITH latest AS (
             SELECT uid,max(id) last_id,max(CASE WHEN origin='in' THEN id ELSE 0 END) >
-                max(CASE WHEN origin IN ('panel','group','template') THEN id ELSE 0 END) pending
+                max(CASE WHEN origin IN ('panel','group','template') THEN coalesce(replied_through,id) ELSE 0 END) pending
             FROM desk_messages WHERE scope=? AND origin!='hold' GROUP BY uid)
             SELECT ''' + FIELDS + ''',l.pending,t.note,b.user_id IS NOT NULL banned ''' + JOIN + '''
             JOIN latest l ON l.last_id=m.id
@@ -195,19 +205,25 @@ def personal(bot_uid: str, body: PersonalRequest, request: Request, response: Re
         if not entry or not engine or entry[1] != engine.group_id or is_user_blocked(db, entry[0]):
             raise expired
         uid, scope = entry
-        if body.profile:
-            profile = body.profile
-            db.execute('INSERT OR REPLACE INTO desk_profiles(scope,uid,nickname,bio,color) VALUES(?,?,?,?,?)',
-                       (scope, uid, profile.nickname.strip(), profile.bio.strip(), profile.color))
-            db.commit()
-            cache.delete(key)
-        row = db.execute('SELECT nickname,bio,color FROM desk_profiles WHERE scope=? AND uid=?',
-                         (scope, uid)).fetchone()
-        return dict(row) if row else PersonalPage()
+        with engine.captcha_manager.user_lock(uid):
+            current = f'profile_current_{uid}'
+            if cache.get(current) != body.challenge or cache.get(key) != entry:
+                raise expired
+            if body.profile:
+                profile = body.profile
+                db.execute('INSERT OR REPLACE INTO desk_profiles(scope,uid,nickname,bio,color) VALUES(?,?,?,?,?)',
+                           (scope, uid, profile.nickname.strip(), profile.bio.strip(), profile.color))
+                db.commit()
+                cache.delete(key)
+                cache.delete(current)
+            row = db.execute('SELECT nickname,bio,color FROM desk_profiles WHERE scope=? AND uid=?',
+                             (scope, uid)).fetchone()
+            return dict(row) if row else PersonalPage()
 
 
 class Reply(BaseModel):
     scope: int
+    through: int | None = Field(None, ge=0, le=2**63-1)
     text: str = Field(min_length=1, max_length=4096)
 
 
@@ -218,13 +234,13 @@ def reply(uid: int, body: Reply, request: Request, bot=Depends(get_owned_bot)):
 
 @router.post(BASE + '/send-photo/{uid}')
 def send_photo(uid: int, request: Request, scope: int = Form(...), image: UploadFile = File(...),
-               bot=Depends(get_owned_bot)):
+               through: int | None = Form(None, ge=0, le=2**63-1), bot=Depends(get_owned_bot)):
     data = image.file.read(MAX_ATTACHMENT + 1)
     if len(data) > MAX_ATTACHMENT:
         raise HTTPException(413, '图片不能超过 10 MiB')
     if not data.startswith((b'\xff\xd8\xff', b'\x89PNG\r\n\x1a\n')):
         raise HTTPException(422, '请选择 JPEG 或 PNG 图片')
-    return send_reply(uid, Reply(scope=scope, text='图片'), request, bot, data)
+    return send_reply(uid, Reply(scope=scope, text='图片', through=through), request, bot, data)
 
 
 def send_reply(uid, body, request, bot, image=None):
@@ -239,10 +255,31 @@ def send_reply(uid, body, request, bot, image=None):
             raise HTTPException(409, '访客已封禁')
         handler = engine.message_handler
         cursor = db.cursor()
-        original = SimpleNamespace(text=body.text, caption=None)
-        translation = None
-        if image is None:
-            translation, _, _ = handler.prepare_forward(original, uid, False, cursor)
+        through = body.through
+        if through is None:
+            through = handler.inbox.latest_incoming(cursor, uid)
+        elif through and not db.execute("SELECT 1 FROM desk_messages WHERE id=? AND scope=? AND uid=? AND origin!='hold'",
+                                        (through, body.scope, uid)).fetchone():
+            raise HTTPException(409, '会话已变更，请刷新后再回复')
+        ai = handler.ai if image is None else None
+        target = ai.reply_language(uid, handler.cache, cursor) if ai else None
+
+    # Only immutable inputs go to the provider. A bot can be paused or replaced during translation.
+    translation = None
+    if target and handler.ai_slots.acquire(blocking=False):
+        try:
+            translated, _, _ = ai.analyze(body.text, False, target, False)
+            if translated:
+                translation = '🌐 ' + html.escape(translated)
+        finally:
+            handler.ai_slots.release()
+
+    with active(manager, bot, body.scope) as (engine, db):
+        if engine.message_handler is not handler or (ai and handler.ai is not ai):
+            raise HTTPException(409, '机器人或翻译设置已更改，请刷新后再回复')
+        if is_user_blocked(db, uid):
+            raise HTTPException(409, '访客已封禁')
+        cursor = db.cursor()
         try:
             if image is None:
                 engine.bot.send_message(uid, body.text)
@@ -262,9 +299,9 @@ def send_reply(uid, body, request, bot, image=None):
                     warning = '原文已送达，译文未完整送达'
                     break
         if image is not None:
-            save_event(db, body.scope, uid, 'panel', '', kind='photo', file_id=sent.photo[-1].file_id)
+            save_event(db, body.scope, uid, 'panel', '', kind='photo', file_id=sent.photo[-1].file_id, through=through)
         else:
-            save_event(db, body.scope, uid, 'panel', body.text, translation=''.join(delivered) or None)
+            save_event(db, body.scope, uid, 'panel', body.text, translation=''.join(delivered) or None, through=through)
         handler.after_reply_sent(cursor, uid, None)
         return {'ok': True, 'warning': warning}
 

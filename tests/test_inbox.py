@@ -423,3 +423,194 @@ def test_paused_bot_upgraded_before_next_start(api, panel):
     assert not manager.instances and manager.row(bot['id'])['status'] == 'stopped'
     assert api.get(BOX).raise_for_status().json()['items'] == []
     assert api.get(BOX+'/settings').raise_for_status().json()['presence'] == 'online'
+
+
+def test_reception_updates_merge_and_detect_conflicts(api, panel):
+    path = BOX + '/settings'
+    old = api.get(path).raise_for_status().json()
+    configure(api, first_link=True, published=True, title='新标题')
+    api.put(path, json={'presence': 'offline'}).raise_for_status()
+    saved = api.get(path).json()
+    assert saved['published'] and saved['first_link'] and saved['title'] == '新标题'
+    merged = api.put(path, json={**old, 'expected': old, 'busy': '稍候'}).raise_for_status().json()
+    assert merged == {**saved, 'busy': '稍候'}
+    conflict = api.put(path, json={**old, 'expected': old, 'title': '旧页面', 'normalize': True})
+    assert conflict.status_code == 409
+    assert api.get(path).json() == merged
+    assert panel[1].message_handler.inbox.config.model_dump() == merged
+
+
+def test_only_latest_profile_link_can_save(api, panel):
+    bot, _, sent = panel
+    deliver(api, bot, inbound(1, 'hello'))
+    path = '/api/public/visitor/' + bot['bot_uid']
+
+    def issue_link(number):
+        deliver(api, bot, inbound(number, '/profile'))
+        return urlsplit(sent[-1][2]['reply_markup'].keyboard[0][0].url).fragment
+
+    older = issue_link(2)
+    newer = issue_link(3)
+    assert api.post(path, json={'challenge':older}).status_code == 410
+    api.post(path, json={'challenge':newer, 'profile':{'nickname':'new'}}).raise_for_status()
+    assert api.post(path, json={'challenge':older, 'profile':{'nickname':'old'}}).status_code == 410
+    assert items(api)[0]['nickname'] == 'new'
+
+
+def test_retried_template_does_not_send_twice(api, hosted):
+    bot, _, sent = hosted
+    api.post(BASE+'/templates', json={'content':'答复'}).raise_for_status()
+    deliver(api, bot, inbound(1, 'hello'))
+    command = group_message(bot, 2, '/r 1', 456)
+    deliver(api, bot, command)
+    deliver(api, bot, {**command, 'update_id':3})
+    assert sent.count((123, '答复')) == 1
+    assert [entry['origin'] for entry in items(api)] == ['template', 'in']
+    assert api.get(BASE+'/stats').json()['outgoing_today'] == 1
+
+
+def test_upgrade_keeps_previous_pending_state(api, panel):
+    from contextlib import closing
+
+    bot, engine, _sent = panel
+    deliver(api, bot, inbound(1, 'answered'))
+    api.post(BOX+'/reply/123', json={'scope':0, 'text':'reply'}).raise_for_status()
+    deliver(api, bot, inbound(2, 'unanswered', 456))
+    api.post(BASE+'/toggle', json={'enabled':False}).raise_for_status()
+    with closing(engine.database.get_connection()) as db:
+        db.execute('ALTER TABLE desk_messages DROP COLUMN replied_through')
+        db.commit()
+    api.post(BASE+'/toggle', json={'enabled':True}).raise_for_status()
+    assert [r['uid'] for r in api.get(BOX+'?pending=true').raise_for_status().json()['items']] == [456]
+    assert len(items(api)) == 3
+    deliver(api, bot, inbound(3, 'another question'))
+    assert {r['uid'] for r in api.get(BOX+'?pending=true').json()['items']} == {123, 456}
+
+
+def test_photo_reply_covers_only_the_selected_conversation(api, panel, monkeypatch):
+    bot, engine, _sent = panel
+    deliver(api, bot, inbound(1, 'original'))
+    seen = items(api)[0]['id']
+    deliver(api, bot, inbound(2, 'new message'))
+    latest = items(api)[0]['id']
+    sent = []
+
+    def photo(uid, data):
+        sent.append(uid)
+        return SimpleNamespace(photo=[SimpleNamespace(file_id='uploaded')])
+
+    monkeypatch.setattr(engine.bot, 'send_photo', photo)
+    files = {'image': bytes.fromhex('ffd8ff') + b'test'}
+    path = BOX+'/send-photo/123'
+    for through, pending in [(seen, True), (latest, False)]:
+        api.post(path, data={'scope':0, 'through':through}, files=files).raise_for_status()
+        assert bool(api.get(BOX+'?pending=true').json()['items']) == pending
+    assert api.post(path, data={'scope':0, 'through':latest + 100}, files=files).status_code == 409
+    assert sent == [123, 123]
+
+
+def test_panel_reply_does_not_clear_unseen_messages(api, panel):
+    bot, _, sent = panel
+    deliver(api, bot, inbound(1, 'question'))
+    seen = items(api)[0]['id']
+    deliver(api, bot, inbound(2, 'follow-up'))
+    deliver(api, bot, inbound(3, 'other visitor', 456))
+    other = items(api)[0]['id']
+    path = BOX+'/reply/123'
+    api.post(path, json={'scope':0, 'text':'first answer', 'through':seen}).raise_for_status()
+    assert {r['uid'] for r in api.get(BOX+'?pending=true').json()['items']} == {123, 456}
+    assert api.post(path, json={'scope':0, 'text':'wrong', 'through':other}).status_code == 409
+    assert len(sent) == 1
+    api.post(path, json={'scope':0, 'text':'second answer'}).raise_for_status()
+    assert [r['uid'] for r in api.get(BOX+'?pending=true').json()['items']] == [456]
+
+
+@pytest.mark.parametrize('source', ['panel', 'group', 'template'])
+def test_arrival_while_sending_remains_pending(api, hosted, monkeypatch, source):
+    from telebot import types
+    bot, engine, _sent = hosted
+    deliver(api, bot, inbound(1, 'original'))
+    original_send = engine.bot.send_message
+
+    def send(chat_id, text, **kwargs):
+        if chat_id == 123:
+            engine.process_update(types.Update.de_json(inbound(3, 'new question')))
+        return original_send(chat_id, text, **kwargs)
+
+    monkeypatch.setattr(engine.bot, 'send_message', send)
+    if source == 'panel':
+        api.post(BOX+'/reply/123', json={'text':'answer', 'scope':bot['group_id']}).raise_for_status()
+    else:
+        api.post(BASE+'/templates', json={'content':'answer'}).raise_for_status()
+        deliver(api, bot, group_message(bot, 2, '/r 1' if source == 'template' else 'answer', 456))
+    assert [r['body'] for r in items(api)] == ['answer', 'new question', 'original']
+    assert api.get(BOX+'?pending=true').json()['items']
+    monkeypatch.setattr(engine.bot, 'send_message', original_send)
+    deliver(api, bot, group_message(bot, 4, 'next answer', 456))
+    assert not api.get(BOX+'?pending=true').json()['items']
+
+
+@pytest.mark.parametrize('change', ['ban', 'switch'])
+def test_panel_translation_rechecks_destination(api, panel, monkeypatch, change):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from platform_app.ai import Prediction
+
+    bot, _, sent = panel
+    deliver(api, bot, inbound(1, 'question'))
+    api.put(BASE+'/ai', json=settings(translation=True, visitor_language='en')).raise_for_status()
+    started, resume = Event(), Event()
+
+    def translate(*args, **kwargs):
+        started.set()
+        assert resume.wait(6)
+        return Prediction(language='zh', translation='answer')
+
+    monkeypatch.setattr('platform_app.ai.query', translate)
+    if change == 'switch':
+        monkeypatch.setattr(TeleBot, 'send_message', lambda *args, **kwargs: SimpleNamespace(message_id=10))
+        monkeypatch.setattr(panel[1].bot, 'send_message', lambda *args, **kwargs: pytest.fail('Stale send'))
+    with ThreadPoolExecutor(2) as pool:
+        result = pool.submit(api.post, BOX+'/reply/123', json={'scope':0, 'text':'答复'})
+        try:
+            assert started.wait(3)
+            if change == 'ban':
+                update = pool.submit(api.post, BASE+'/visitors/123/ban')
+            else:
+                update = pool.submit(api.put, BASE, json={'group_id':-100123})
+            response = update.result(timeout=2).raise_for_status()
+            if change == 'switch':
+                assert response.json()['status'] == 'running'
+        finally:
+            resume.set()
+        assert result.result(timeout=3).status_code == 409
+    assert not any(chat == 123 for chat, _, _ in sent)
+
+
+def test_slow_turnstile_allows_ban_and_rechecks_it(api, panel, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    bot, engine, _sent = panel
+    monkeypatch.setenv('TURNSTILE_SITE_KEY', 'site')
+    monkeypatch.setenv('TURNSTILE_SECRET_KEY', 'test-only')
+    api.put(BASE+'/captcha', json={'methods':['turnstile']}).raise_for_status()
+    deliver(api, bot, inbound(1, 'waiting'))
+    token = engine.captcha_manager.get_pending(123)['answer']
+    started, resume = Event(), Event()
+
+    def check(*args):
+        started.set()
+        assert resume.wait(6)
+        return True
+
+    monkeypatch.setattr('platform_app.verification.verify_turnstile', check)
+    path = '/api/public/verify/' + bot['bot_uid']
+    with ThreadPoolExecutor(2) as pool:
+        result = pool.submit(api.post, path, json={'challenge':token, 'answer':'ok'})
+        try:
+            assert started.wait(3)
+            pool.submit(api.post, BASE+'/visitors/123/ban').result(timeout=2).raise_for_status()
+        finally:
+            resume.set()
+        assert result.result(timeout=3).status_code == 410
+    assert not items(api)

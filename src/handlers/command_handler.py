@@ -688,6 +688,10 @@ class CommandHandler:
                 return
             user_id = row[0]
 
+            inbox = getattr(self.message_handler, 'inbox', None)
+            if inbox and inbox.has_group_reply(db_cursor, user_id, message.message_id):
+                return
+            through = inbox.latest_incoming(db_cursor, user_id) if inbox else None
             try:
                 sent = self.bot.send_message(user_id, content)
             except ApiTelegramException as e:
@@ -702,8 +706,8 @@ class CommandHandler:
             mapping_id = db_cursor.lastrowid
             if self.message_handler is not None:
                 self.message_handler.after_reply_sent(db_cursor, user_id, thread_id)
-                if self.message_handler.inbox:
-                    self.message_handler.inbox.template(db_cursor, user_id, content)
+                if inbox:
+                    inbox.template(db_cursor, user_id, content, message.message_id, through)
             db.commit()
             # Keep one echo per delivered message. At the limit, omit only the decoration.
             echo_text = "📝 " + content if len(content) <= 4094 else content
