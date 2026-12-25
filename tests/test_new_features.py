@@ -62,6 +62,16 @@ def _replied_text(bot) -> str:
     return bot.reply_to.call_args.args[1]
 
 
+def test_default_greeting_links_to_platform_and_respects_custom_message(env):
+    env.commands.help_command(_user_message(1, "/start"), MagicMock())
+    assert "[BetterForward Platform](https://github.com/qcgz10086/BetterForward-Platform)" in env.bot.send_message.call_args.args[1]
+
+    with sqlite3.connect(env.db_path) as db:
+        db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('default_message', 'Welcome')")
+    env.commands.help_command(_user_message(2, "/help"), MagicMock())
+    assert env.bot.send_message.call_args.args == (USER_ID, "Welcome")
+
+
 def test_stats_counts_incoming_and_outgoing(env):
     env.messages.handle_message(_user_message(1))
     env.messages.handle_message(_user_message(2))

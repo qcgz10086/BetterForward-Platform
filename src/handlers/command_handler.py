@@ -154,7 +154,7 @@ class CommandHandler:
             if not default_message or not default_message.strip():
                 self.bot.send_message(message.chat.id,
                                       _("I'm a bot that forwards messages, so please just tell me what you want to say.") + "\n" +
-                                      "Powered by [BetterForward](https://github.com/SideCloudGroup/BetterForward)",
+                                      "Powered by [BetterForward Platform](https://github.com/qcgz10086/BetterForward-Platform)",
                                       parse_mode="Markdown",
                                       disable_web_page_preview=True)
             else:

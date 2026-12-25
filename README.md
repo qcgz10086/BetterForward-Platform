@@ -176,6 +176,12 @@ docker compose up -d
 
 登录控制台后[选择收件方式并测试](#选择收件方式并测试)。后续修改 `.env` 后，在项目根目录执行 `docker compose up -d`。
 
+## 参与和反馈
+
+[反馈问题或建议](https://github.com/qcgz10086/BetterForward-Platform/issues/new/choose) · [贡献指南](docs/CONTRIBUTING.md) · [安全政策](docs/SECURITY.md)
+
+发现安全漏洞时，请使用 [GitHub 私密报告](https://github.com/qcgz10086/BetterForward-Platform/security/advisories/new)。公开反馈中请隐去机器人 Token、私信和账号信息。
+
 ## 原项目与许可
 
 原项目：[SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) · [Original English README](docs/README_en.md)
