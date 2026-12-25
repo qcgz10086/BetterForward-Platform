@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 @router.get('/version')
 def check_version(user=Depends(require_admin)):
     from src.version import VERSION
-    branch = 'beta'
+    branch = 'beta' if VERSION.startswith('beta-') else 'main'
     try:
         result = httpx.get('https://api.github.com/repos/qcgz10086/BetterForward-Platform/commits/' + branch,
                            timeout=6).raise_for_status().json()

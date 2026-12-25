@@ -11,9 +11,16 @@ BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发�
 >
 > **接收 Telegram 消息**：Webhook 和 Mini App 需要公网 HTTPS。请自行配置反向代理，平台只提供 HTTP 服务。
 
-## beta 版收件箱
+## v1.0.0 控制台与收件箱
 
-在 `beta` 分支按[源码部署](#源码部署)构建。`latest` 镜像跟随 `main` 分支。新接入时选择「启用面板收件」即可免建群使用。已绑群的机器人可直接在「机器人详情 → 收件箱」查看升级后收到的消息。收件箱保存聊天原文、译文和媒体引用，备份时一并导出。
+[发行说明](https://github.com/qcgz10086/BetterForward-Platform/releases/tag/v1.0.0) · [下载单文件 Compose](https://github.com/qcgz10086/BetterForward-Platform/releases/download/v1.0.0/docker-compose.oneclick.yml) · [GHCR 镜像](https://github.com/users/qcgz10086/packages/container/package/betterforward-platform)
+
+- **Web 与 Telegram Mini App** 各有独立布局，共用机器人和会话数据。支持深浅主题、三档动效速度和快速切换机器人。
+- **工作台** 展示待回复会话和近 7 天的消息趋势。「今日拦截广告」按机器人时区统计当天仍在拦截箱里的消息，放行后会扣除。
+- **面板收件** 无需建群。接入时选择「启用面板收件」，在「机器人详情 → 收件箱」查看访客、使用快捷模板并回复。已绑定话题群的机器人可以继续在群内接待，收件箱会记录升级后收到的消息。
+- **接待与主页** 支持设置接待状态和预览访客主页。可按机器人配置人机验证、AI 防广告与双向翻译。
+
+收件箱会保存原文、译文和媒体引用，这些内容也会进入加密备份。请妥善保管备份和密钥。
 
 [收件箱、拦截与访客主页](docs/README_MULTIUSER.md#收件箱与接待设置) · [滑块与 Turnstile](docs/README_MULTIUSER.md#设置人机验证)
 
@@ -63,6 +70,12 @@ services:
 
 ### 拉取镜像并启动
 
+默认拉取 `main` 分支通过启动和登录检查的 `latest` 镜像。要固定到本次发行版，请在 Compose 文件同目录的 `.env` 中加入这一行。
+
+```dotenv
+BF_IMAGE=ghcr.io/qcgz10086/betterforward-platform:v1.0.0
+```
+
 在文件所在目录执行以下命令。Docker 会自动拉取公开镜像，无需登录 GitHub。
 
 ```sh
@@ -105,6 +118,8 @@ sudo cat ./keys/initial-admin-password
 docker compose -f docker-compose.oneclick.yml up -d --wait
 ```
 
+使用 Telegram 网页登录时，在 [@BotFather](https://t.me/BotFather) 发送 `/setdomain`，选择母机器人并填写控制台域名（如 `bot.example.com`）。若登录组件显示 `Bot domain invalid`，请核对该域名与浏览器地址是否一致。
+
 ### 选择收件方式并测试
 
 1. 在 [@BotFather](https://t.me/BotFather) 创建转发机器人。如需群内转发，准备一个超级群组，在群设置中开启「话题」。
@@ -125,7 +140,7 @@ docker compose -f docker-compose.oneclick.yml up -d --wait
 
 ## 更新与备份
 
-单文件部署在原目录执行以下命令更新镜像。保留 `data/`、`keys/` 和自建的 `.env`。从内置 Caddy 的旧版升级时，先按[旧版升级说明](docs/README_MULTIUSER.md#单文件部署)迁移反向代理。
+从旧版主分支升级时，平台会在启动时自动添加 AI 配置表和面板收件字段。升级前先下载整站加密备份，另存 `keys/` 和自建的 `.env`，保留原 `data/` 目录。若已用 `BF_IMAGE` 固定版本，先将标签改为目标版本。单文件部署在原目录执行以下命令更新镜像。从内置 Caddy 的旧版升级时，先按[旧版升级说明](docs/README_MULTIUSER.md#单文件部署)迁移反向代理。
 
 ```sh
 docker compose -f docker-compose.oneclick.yml up -d --pull always --wait
@@ -133,7 +148,7 @@ docker compose -f docker-compose.oneclick.yml up -d --pull always --wait
 
 | 迁移范围 | 在控制台下载加密备份 | 恢复时另需准备 |
 | --- | --- | --- |
-| [一个机器人](docs/README_MULTIUSER.md#迁移一个机器人) | 机器人详情 → 基础与欢迎语 → 机器人备份与迁移 | 备份密码、同一机器人当前的 Token |
+| [一个机器人](docs/README_MULTIUSER.md#迁移一个机器人) | 机器人详情 → 连接 · 备份 · 维护 → 机器人备份与迁移 | 备份密码、同一机器人当前的 Token |
 | [整个站点](docs/README_MULTIUSER.md#迁移整个站点) | 系统设置 → 整站备份与迁移 | 备份密码、原站密钥及部署配置 |
 
 **整站备份不包含解密机器人 Token 的主密钥。** 单文件部署请另存 `keys/` 和自建的 `.env`，源码部署请另存包含 `MASTER_ENCRYPTION_KEY` 的 `.env`。备份密码与 `.bfb` 文件分开保管。
@@ -152,10 +167,10 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-在 `.env` 中填写管理员账号 `ADMIN_INIT_USERNAME` 和初始密码 `ADMIN_INIT_PASSWORD`。接入 Telegram 时，按[反向代理说明](#配置-https-反向代理)设置 `PUBLIC_BASE_URL`。在 `beta` 分支执行以下命令，写入供版本检查使用的提交号并启动服务。
+在 `.env` 中填写管理员账号 `ADMIN_INIT_USERNAME` 和初始密码 `ADMIN_INIT_PASSWORD`。接入 Telegram 时，按[反向代理说明](#配置-https-反向代理)设置 `PUBLIC_BASE_URL`。在 `main` 分支或发行版源码的 Git 工作目录执行以下命令，写入供版本检查使用的提交号并启动服务。
 
 ```sh
-docker compose build --build-arg VERSION=beta-$(git rev-parse --short=12 HEAD)
+docker compose build --build-arg VERSION=$(git rev-parse --short=12 HEAD)
 docker compose up -d
 ```
 

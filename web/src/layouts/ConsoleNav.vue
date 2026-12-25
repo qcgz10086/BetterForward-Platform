@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { version as appVersion } from '../../package.json'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bot, ChevronRight, Globe, LayoutDashboard, LogOut, Send, ShieldCheck, UserCog, X } from 'lucide-vue-next'
@@ -52,7 +53,7 @@ function logout() {
           >
           <span
             class="font-mono font-normal px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-            >beta</span
+            >v{{ appVersion }}</span
           >
         </div>
       </div>

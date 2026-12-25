@@ -71,7 +71,7 @@ onMounted(load)
     </div>
   </form>
   <section class="panel mt">
-    <div class="panel-heading"><div><h2>面板版本</h2><p>与 GitHub 的 beta 分支比较，检查时不会更新服务。</p></div>
+    <div class="panel-heading"><div><h2>面板版本</h2><p>与 GitHub 对应分支的最新提交比较，检查时不会更新服务。</p></div>
       <button class="btn" :disabled="busy" @click="checkVersion">检查版本</button></div>
     <p v-if="version" class="notice">当前 {{ version.current }} · {{ version.branch }}
       <a class="btn link" :href="'https://github.com/qcgz10086/BetterForward-Platform/commit/' + version.latest" target="_blank" rel="noopener noreferrer">{{ version.latest.slice(0,12) }}</a>

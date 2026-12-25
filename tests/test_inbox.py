@@ -258,12 +258,17 @@ def test_version_check_and_ownership(api, panel, monkeypatch):
     assert api.get('/api/admin/version',headers=headers).status_code==403
     assert not sent
     def latest(url, timeout):
-        assert url.endswith('/BetterForward-Platform/commits/beta')
+        assert url.endswith('/BetterForward-Platform/commits/' + branch)
         return httpx.Response(200,request=httpx.Request('GET',url),json={'sha':'b'*40})
     monkeypatch.setattr('platform_app.routers.admin.httpx.get',latest)
-    for current, same in [('dev',None),('beta-bbbbbbb',True),('a'*40,False)]:
-        monkeypatch.setattr(version,'VERSION', current)
-        assert api.get('/api/admin/version').json()['same'] is same
+    for current, branch, same in [
+        ('dev', 'main', None), ('beta-bbbbbbb', 'beta', True),
+        ('b'*40, 'main', True), ('a'*40, 'main', False),
+    ]:
+        monkeypatch.setattr(version, 'VERSION', current)
+        result = api.get('/api/admin/version').json()
+        assert result['branch'] == branch
+        assert result['same'] is same
 
 
 def test_panel_backup_restores_inbox(api,panel,tmp_path,monkeypatch):
