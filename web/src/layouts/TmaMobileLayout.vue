@@ -12,7 +12,7 @@ const adminSections = [
   <div class="tma-shell">
     <header class="tma-header">
       <span class="brand-mark"><Bot :size="19" /></span>
-      <strong>BetterForward</strong><span class="badge">控制台</span>
+      <strong>BetterForward</strong><span class="badge">beta</span>
     </header>
     <main class="page">
       <nav v-if="auth.user?.role === 'admin' && $route.meta.admin" class="tabs" aria-label="平台管理">
