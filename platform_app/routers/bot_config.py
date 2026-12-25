@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 import pytz
 
+from platform_app.ai import load_ai
+from platform_app.inbox import LATEST_CONVERSATIONS, preferences
 from platform_app.deps import get_owned_bot
 from src.config import current_language_var
 from src.database import Database
@@ -78,6 +80,26 @@ def bot_stats(manager, bot_id):
         summary["daily"] = [daily.get(str(start + timedelta(days=i)),
                            {"day": str(start + timedelta(days=i)), "incoming": 0, "outgoing": 0})
                             for i in range(14)]
+        scope = manager.row(bot_id)["group_id"] or 0
+        summary["pending"] = conn.execute(
+            "SELECT coalesce(sum(pending),0) FROM (" + LATEST_CONVERSATIONS + ")", (scope,)
+        ).fetchone()[0]
+        summary["presence"] = preferences(conn).presence
+        config, _, _ = load_ai(bot_id)
+        summary["moderation"] = bool(config and config.moderation)
+        summary["translation"] = bool(config and config.translation)
+        # Count messages still in the review queue by local calendar day.
+        midnight = tz.localize(datetime.combine(start, datetime.min.time())).timestamp()
+        by_day = {row["day"]: row for row in summary["daily"]}
+        for row in summary["daily"]:
+            row["blocked"] = 0
+        for (created,) in conn.execute(
+            "SELECT created FROM desk_messages WHERE scope=? AND origin='hold' AND created>=?", (scope, midnight)
+        ):
+            day = str(datetime.fromtimestamp(created, tz).date())
+            if day in by_day:
+                by_day[day]["blocked"] += 1
+        summary["blocked_today"] = summary["daily"][-1]["blocked"]
         return summary
 
 

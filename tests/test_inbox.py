@@ -614,3 +614,19 @@ def test_slow_turnstile_allows_ban_and_rechecks_it(api, panel, monkeypatch):
             resume.set()
         assert result.result(timeout=3).status_code == 410
     assert not items(api)
+
+
+def test_dashboard_stats_follow_current_inbox(api, panel):
+    bot, _, _ = panel
+    configure(api, presence='busy', first_link=True)
+    deliver(api, bot, inbound(10, 'https://example.org'))
+    stats = api.get('/api/bots').raise_for_status().json()[0]['stats']
+    assert stats['presence'] == 'busy'
+    assert stats['blocked_today'] == stats['daily'][-1]['blocked'] == 1
+    assert stats['pending'] == 0
+    review(api, items(api, kind='hold')[0]).raise_for_status()
+    deliver(api, bot, inbound(11, 'hello'))
+    stats = api.get(BASE+'/stats').raise_for_status().json()
+    assert stats['pending'] == 1 and stats['blocked_today'] == 0
+    api.post(BOX+'/reply/123', json={'text':'有货','scope':0}).raise_for_status()
+    assert api.get(BASE+'/stats').json()['pending'] == 0

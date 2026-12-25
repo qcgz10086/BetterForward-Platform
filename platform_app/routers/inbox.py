@@ -12,7 +12,7 @@ from telebot import apihelper
 from telebot.types import Message
 
 from platform_app.deps import get_owned_bot
-from platform_app.inbox import Preferences, preferences, save_event
+from platform_app.inbox import LATEST_CONVERSATIONS, Preferences, preferences, save_event
 from platform_app.routers.bot_config import tenant, tenant_db
 from src.utils.helpers import is_user_blocked
 from src.utils.message_split import split_html_text
@@ -93,9 +93,7 @@ def conversations(request: Request, pending: bool = False, q: str = Query('', ma
     with tenant_db(manager, bot['id']) as db:
         scope = manager.row(bot['id'])['group_id'] or 0
         rows = db.execute('''WITH latest AS (
-            SELECT uid,max(id) last_id,max(CASE WHEN origin='in' THEN id ELSE 0 END) >
-                max(CASE WHEN origin IN ('panel','group','template') THEN coalesce(replied_through,id) ELSE 0 END) pending
-            FROM desk_messages WHERE scope=? AND origin!='hold' GROUP BY uid)
+            ''' + LATEST_CONVERSATIONS + ''')
             SELECT ''' + FIELDS + ''',l.pending,t.note,b.user_id IS NOT NULL banned ''' + JOIN + '''
             JOIN latest l ON l.last_id=m.id
             LEFT JOIN topics t ON t.id=(SELECT min(id) FROM topics WHERE user_id=m.uid)

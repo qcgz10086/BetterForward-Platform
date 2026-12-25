@@ -17,6 +17,11 @@ from platform_app import filtering
 logger = logging.getLogger(__name__)
 
 
+LATEST_CONVERSATIONS = """SELECT uid,max(id) last_id,max(CASE WHEN origin='in' THEN id ELSE 0 END) >
+                max(CASE WHEN origin IN ('panel','group','template') THEN coalesce(replied_through,id) ELSE 0 END) pending
+            FROM desk_messages WHERE scope=? AND origin!='hold' GROUP BY uid"""
+
+
 class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True, str_strip_whitespace=True)
     first_link: bool = False

@@ -1,40 +1,122 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue'
-import type {Stats} from '../types'
+import { ref, watchEffect, onBeforeUnmount } from 'vue'
+import {
+  Chart,
+  LineController,
+  LineElement,
+  PointElement,
+  CategoryScale,
+  LinearScale,
+  Filler,
+  Legend,
+  Tooltip,
+} from 'chart.js'
+import { dark } from '../env/tma'
+import { duration } from '../composables/motion'
+import type { Stats, Bot } from '../types'
+Chart.register(LineController, LineElement, PointElement, CategoryScale, LinearScale, Filler, Legend, Tooltip)
+const props = defineProps<{ daily: Stats['daily']; bots?: Bot[] }>()
+const scope = defineModel<string>('scope', { default: 'all' })
+const canvas = ref<HTMLCanvasElement>()
+let chart: Chart<'line'> | undefined
+let previous: Stats['daily'] | undefined
+watchEffect(
+  () => {
+    if (!canvas.value) return
+    const days = props.daily
+    const labels = days.map((d) => d.day.slice(5).replace('-', '/'))
+    const received = days.map((d) => d.incoming)
+    const replied = days.map((d) => d.outgoing)
+    const blocked = days.map((d) => d.blocked ?? 0)
+    const animate = previous !== props.daily
+    previous = props.daily
+    chart?.destroy()
+    const gridColor = dark.value ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.2)'
+    const textColor = dark.value ? '#94a3b8' : '#64748b'
 
-const props = defineProps<{daily: Stats['daily']}>()
-const max = computed(() => Math.max(1, ...props.daily.flatMap(day => [day.incoming, day.outgoing])))
-const selected = ref<number>()
-const current = computed(() => props.daily[selected.value ?? (props.daily.length - 1)])
-const height = (n: number) => n ? 'max(2px, ' + (n / max.value * 100) + '%)' : '0'
+    chart = new Chart(canvas.value, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: '收到消息',
+            data: received,
+            borderColor: '#0088CC',
+            backgroundColor: 'rgba(0, 136, 204, 0.12)',
+            fill: true,
+            tension: 0.35,
+            borderWidth: 2.5,
+            pointRadius: 3,
+          },
+          {
+            label: '已回复',
+            data: replied,
+            borderColor: '#10b981',
+            backgroundColor: 'transparent',
+            tension: 0.35,
+            borderWidth: 2,
+            pointRadius: 3,
+          },
+          {
+            label: '拦截广告',
+            data: blocked,
+            borderColor: '#f43f5e',
+            backgroundColor: 'transparent',
+            borderDash: [4, 4],
+            tension: 0.35,
+            borderWidth: 2,
+            pointRadius: 3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: animate ? { duration: duration(760), easing: 'easeOutQuart' } : false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: textColor, boxWidth: 10, usePointStyle: true, padding: 16, font: { size: 12 } },
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } },
+          y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } },
+        },
+      },
+    })
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => chart?.destroy())
 </script>
-
 <template>
-  <div class="panel">
-    <div class="panel-heading">
-      <div><h2>近 14 天消息趋势</h2>
-        <p v-if="current" class="row wrap gap-sm">{{ current.day }}
-          <span class="received">收到 {{ current.incoming }}</span><span class="sent">回复 {{ current.outgoing }}</span>
+  <div
+    class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">消息转发与拦截趋势 (MessageTrend)</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          近 {{ bots ? 7 : 14 }} 日访客消息、管理员回复与拦截箱留存统计
         </p>
       </div>
+      <select
+        v-if="bots?.length"
+        v-model="scope"
+        aria-label="统计范围"
+        class="text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-tg-500"
+      >
+        <option value="all">全部托管机器人</option>
+        <option v-for="b in bots" :key="b.id" :value="String(b.id)">
+          {{ b.tg_bot_name }} (@{{ b.tg_bot_username }})
+        </option>
+      </select>
     </div>
-    <div class="trend-bars">
-      <button v-for="(day, index) in daily" :key="day.day" class="trend-day"
-              :aria-pressed="current === day"
-              :aria-label="day.day + ' 收到 ' + day.incoming + ' 回复 ' + day.outgoing"
-              @focus="selected = index" @click="selected = index">
-        <i :style="{height: height(day.incoming)}"></i>
-        <i :style="{height: height(day.outgoing)}"></i>
-      </button>
+    <div class="relative h-72 w-full">
+      <canvas ref="canvas" role="img" aria-label="消息趋势"></canvas>
     </div>
-    <div class="trend-labels"><span>{{ daily[0]?.day }}</span><span>{{ daily.at(-1)?.day }}</span></div>
   </div>
 </template>
-
-<style scoped>
-.trend-day {min-width: 0; padding: 0}
-.trend-day:hover, .trend-day[aria-pressed=true] {outline: 1px solid var(--border); border-radius: 4px}
-.trend-day i {min-height: 0}
-.received::before, .sent::before {content: ""; display: inline-block; vertical-align: middle; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--accent)}
-.sent::before {opacity: .28}
-</style>
