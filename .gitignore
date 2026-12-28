@@ -38,3 +38,4 @@ spam_keywords.json
 /backups/
 /caddy_data/
 /caddy_config/
+/betterforward-cloudflare-*.zip

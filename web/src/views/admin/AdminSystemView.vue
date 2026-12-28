@@ -20,6 +20,19 @@ function checkVersion() {
   return run(async () => { version.value = await api('/api/admin/version') })
 }
 const ready = ref(false)
+const cloudflare = import.meta.env.VITE_CLOUDFLARE
+const master = ref('')
+function connectMaster() {
+  return run(async () => { master.value = (await api('/api/admin/master','POST')).username })
+}
+function restorePlatform(event: Event) {
+  const data = new FormData(event.currentTarget as HTMLFormElement)
+  return run(async () => {
+    await api('/api/admin/restore-platform','POST',data)
+    localStorage.removeItem('bf-token')
+    location.replace('/login')
+  })
+}
 const {busy, error, run} = useFeedback()
 async function refresh() {
   overview.value = await api<Overview>('/api/admin/overview')
@@ -52,7 +65,8 @@ onMounted(load)
     <div class="metric"><span>异常机器人</span><strong>{{ overview?.error_bots ?? '—' }}</strong></div>
   </div>
   <p v-if="overview" class="notice mb">
-    等待处理 {{ overview.queue.main_queue_size }} 条 · 处理中 {{ overview.queue.processing_users_count }} 个会话 · 共享线程 {{ overview.queue.workers_count }} 个
+    <template v-if="cloudflare">待发送广播 {{ overview.queue.main_queue_size }} 条 · 正在处理 {{ overview.queue.processing_users_count }} 个任务</template>
+    <template v-else>等待处理 {{ overview.queue.main_queue_size }} 条 · 处理中 {{ overview.queue.processing_users_count }} 个会话 · 共享线程 {{ overview.queue.workers_count }} 个</template>
   </p>
   <form class="panel" @submit.prevent="save">
     <div class="panel-heading">
@@ -78,6 +92,23 @@ onMounted(load)
       {{ version.same === null ? '当前构建未标注提交号' : version.same ? '已是最新版本' : '版本不同，请查看提交记录' }}</p>
   </section>
   <BackupPanel class="mt" />
+  <section v-if="cloudflare" class="panel mt">
+    <div class="panel-heading">
+      <div><h2>母机器人</h2><p>在 Worker 设置 MASTER_BOT_TOKEN 后，注册当前域名的 Webhook 和 Mini App 菜单。</p></div>
+      <button class="btn" :disabled="busy" @click="connectMaster">连接母机器人</button>
+    </div>
+    <p v-if="master">已连接 @{{ master }}</p>
+    <details class="mt">
+      <summary>恢复 Cloudflare 版整站备份</summary>
+      <p class="notice mt">仅限没有机器人、邀请码或其他用户的站点。恢复会替换初始管理员资料，并接管启用中的机器人。</p>
+      <form class="form-grid mt" @submit.prevent="restorePlatform">
+        <label class="field">整站备份<input type="file" name="backup" accept=".bfb" required /></label>
+        <label class="field">备份密码<input type="password" name="password" minlength="10" required /></label>
+        <button class="btn danger" :disabled="busy">恢复整站并接管</button>
+      </form>
+    </details>
+    <p v-if="error" class="error-text">{{ error }}</p>
+  </section>
   <LegacyImport restore @imported="load" />
   <LegacyImport @imported="load" />
 </template>

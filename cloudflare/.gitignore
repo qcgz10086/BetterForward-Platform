@@ -1,0 +1,15 @@
+node_modules/
+.console/
+.wrangler/
+dist/
+.dev.vars*
+.secrets*
+.migration.json
+*.bfb
+*.sqlite*
+*.db
+*.db-*
+*.sql
+!migrations/
+!.dev.vars.example
+!migrations/*.sql

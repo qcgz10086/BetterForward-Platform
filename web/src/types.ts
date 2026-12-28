@@ -31,6 +31,7 @@ export interface Stats {
   daily: { day: string; incoming: number; outgoing: number; blocked: number }[]
 }
 export interface Bot {
+  relay_owner?: number | null
   panel_only: number
   id: number
   bot_uid: string

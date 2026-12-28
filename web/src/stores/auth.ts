@@ -48,6 +48,10 @@ export const useAuth = defineStore('auth', () => {
     } catch (e) {if (!(e instanceof ApiError && e.status === 428)) error.value = (e as Error).message}
   }
   async function refresh() {user.value = await api('/api/auth/me')}
-  function logout() {localStorage.removeItem('bf-token'); user.value = null}
+  function logout() {
+    if (import.meta.env.VITE_CLOUDFLARE) void api('/api/auth/logout','POST',undefined,false).catch(() => {})
+    localStorage.removeItem('bf-token')
+    user.value = null
+  }
   return {user, config, inviteRequired, error, accept, bootstrap, telegramLogin, bindExistingAccount, refresh, logout}
 })
