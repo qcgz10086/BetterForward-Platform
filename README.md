@@ -4,7 +4,11 @@ BetterForward Platform 是一个可自行部署的 Telegram 双向私信转发�
 
 本项目基于 [SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) 二次开发，保留原有的转发引擎和群内命令。多个用户可以通过 Web 控制台或 Telegram Mini App 管理各自的机器人，每个机器人都有独立的数据库、缓存和垃圾词表。
 
-[一键部署](#一键部署) · [接入 Telegram](#接入-telegram) · [源码部署](#源码部署) · [更新与备份](#更新与备份) · [完整使用手册](docs/README_MULTIUSER.md)
+[一键部署](#一键部署) · [Cloudflare 最终版](cloudflare/README.md) · [接入 Telegram](#接入-telegram) · [源码部署](#源码部署) · [更新与备份](#更新与备份) · [完整使用手册](docs/README_MULTIUSER.md)
+
+**Cloudflare 最终版为 `1.0.0-cf.3`**，对应 Git 标签 `cloudflare-v1.0.0-cf.3`。该版本使用 Workers + D1，默认启用免费额度优化。独立部署包为 `betterforward-cloudflare-1.0.0-cf.3.zip`，可核对 [SHA-256 校验值](cloudflare/SHA256SUMS)。已部署 cf.3 的站点无需更新。
+
+首次安装、cf.1 和 cf.2 升级、Docker 数据迁移见 [Cloudflare 部署指南](cloudflare/README.md)。下文介绍 Docker 版本。
 
 > [!IMPORTANT]
 > **打开控制台**：直接访问 `http://服务器公网IP:8080`，用账号密码登录。

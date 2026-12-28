@@ -1,0 +1,32 @@
+{
+  "name": "betterforward-cloudflare",
+  "version": "1.0.0-cf.3",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/credentials.js && npm run build && wrangler deploy --secrets-file .secrets.json && wrangler d1 migrations apply DB --remote",
+    "build": "vite build",
+    "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
+    "test": "node --test test/*.test.js",
+    "check": "npm test && npm run build && wrangler deploy --dry-run",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "chart.js": "^4.4.1",
+    "fflate": "^0.8.4",
+    "lucide-vue-next": "0.468.0",
+    "naive-ui": "^2.45.3",
+    "pinia": "^3.0.4",
+    "sql.js": "^1.17.0",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "miniflare": "5.20261217.1",
+    "vite": "^7.0.0",
+    "wrangler": "4.177.0"
+  }
+}

@@ -9,6 +9,7 @@ import { useFeedback } from '../composables/feedback'
 import type { Bot } from '../types'
 
 interface Entry {
+  status?: string
   id: number
   uid: number
   name: string
@@ -63,7 +64,8 @@ const kinds: Record<string, string> = {
   contact: '联系人',
 }
 const mode = ref('all')
-const pending = ref(useRoute().query.pending === '1')
+const route = useRoute()
+const pending = ref(route.query.pending === '1')
 const work = useWorkspace()
 const profile = ref(false)
 const sentId = ref<number>()
@@ -133,7 +135,27 @@ const time = (r: Entry) =>
   })
 const link = (url: string) =>
   /^https?:\/\//i.test(url) ? url : /^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(url) ? 'https://' + url : ''
-let timer: ReturnType<typeof setInterval>
+const cloudflare = import.meta.env.VITE_CLOUDFLARE
+let timer: ReturnType<typeof setTimeout>
+let interval = 5000
+let version = ''
+let lastView = ''
+type Sync = {version: string} & ({unchanged: true} | {unchanged?: false, contacts: Page, page: Page, pending: number})
+function schedule() {
+  clearTimeout(timer)
+  if (unloaded || (cloudflare && document.hidden)) return
+  timer = setTimeout(() => {
+    if (!document.hidden && !busy.value && !loading.value) void refresh(false, true)
+    else schedule()
+  }, interval)
+}
+function visibility() {
+  clearTimeout(timer)
+  if (document.hidden) return
+  interval = 5000
+  if (!busy.value && !loading.value) void refresh(false, true)
+  else schedule()
+}
 let delay: ReturnType<typeof setTimeout>
 let generation = 0
 let unloaded = false
@@ -152,10 +174,36 @@ async function refresh(append = false, silent = false) {
     const params = new URLSearchParams({ kind: mode.value, q: q.value.trim() })
     if (chat.value) params.set('uid', String(selected.value!.uid))
     if (append && records.value.length) params.set('before', String(records.value[records.value.length - 1].id))
-    const [contacts, page] = await Promise.all([
-      api<Page>(base + '?' + list),
-      api<Page>(base + '/messages?' + params),
-    ])
+    let contacts: Page, page: Page
+    if (cloudflare) {
+      params.set('scope', String(scope))
+      params.set('filter', filter.value.trim())
+      params.set('pending', String(pending.value))
+      params.set('offset', String(offset.value))
+      const view = params.toString()
+      if (silent && version && view === lastView) params.set('since', version)
+      const result = await api<Sync>(base + '/sync?' + params)
+      if (unloaded || turn !== generation) return
+      if (result.unchanged) {
+        interval = Math.min(30000, interval * 2)
+        failure.value = ''
+        return
+      }
+      interval = 5000
+      if (!append) {
+        version = result.version
+        lastView = view
+      }
+      contacts = result.contacts
+      page = result.page
+      const stats = work.bots.find(bot => bot.id === props.bot.id)?.stats
+      if (stats) stats.pending = result.pending
+    } else {
+      ;[contacts, page] = await Promise.all([
+        api<Page>(base + '?' + list),
+        api<Page>(base + '/messages?' + params),
+      ])
+    }
     if (unloaded || turn !== generation) return
     if (contacts.scope !== scope || page.scope !== scope) throw new Error('收件方式已更改，请刷新页面')
     people.value = contacts.items
@@ -179,9 +227,15 @@ async function refresh(append = false, silent = false) {
       else if (!silent || pinned) history.value.scrollTop = history.value.scrollHeight
     }
   } catch (e) {
-    if (turn === generation) failure.value = (e as Error).message
+    if (turn === generation) {
+      failure.value = (e as Error).message
+      if (cloudflare) interval = Math.min(30000, interval * 2)
+    }
   } finally {
-    if (turn === generation) loading.value = false
+    if (turn === generation) {
+      loading.value = false
+      schedule()
+    }
   }
 }
 function change(id: string, row?: Entry) {
@@ -230,7 +284,7 @@ function send() {
 }
 async function afterSend(uid: number) {
   await refresh()
-  void work.reload()
+  if (!cloudflare) void work.reload()
   if (uid === selected.value?.uid) sentId.value = records.value.find((r) => r.origin === 'panel')?.id
 }
 function decide(r: Entry, action: string) {
@@ -238,7 +292,7 @@ function decide(r: Entry, action: string) {
     async () => {
       await api(base + '/review/' + r.id, 'POST', { scope, revision: r.revision, action })
       await refresh()
-      void work.reload()
+      if (!cloudflare) void work.reload()
     },
     action === 'release' ? '消息已放行' : '已记录本地训练样本',
   )
@@ -271,15 +325,17 @@ function releaseImage() {
   image.value = ''
 }
 onMounted(() => {
-  void refresh()
+  const visitor = Number(route.query.visitor)
+  if (import.meta.env.VITE_CLOUDFLARE && Number.isSafeInteger(visitor) && visitor > 0) {
+    void api<Page>(base + '?uid=' + visitor).then(page => change('all', page.items[0])).catch(() => refresh())
+  } else void refresh()
   void loadTemplates()
-  timer = setInterval(() => {
-    if (!document.hidden && !busy.value && !loading.value) void refresh(false, true)
-  }, 5000)
+  if (cloudflare) document.addEventListener('visibilitychange', visibility)
 })
 onUnmounted(() => {
   unloaded = true
-  clearInterval(timer)
+  clearTimeout(timer)
+  if (cloudflare) document.removeEventListener('visibilitychange', visibility)
   clearTimeout(delay)
   releaseImage()
 })
@@ -313,7 +369,7 @@ onUnmounted(() => {
           <div class="flex justify-between items-center gap-1 text-[11px]">
             <label class="flex items-center gap-1"><input type="checkbox" v-model="pending" />只看待回复</label>
             <button class="flex gap-1 items-center muted" @click="refresh()" aria-label="刷新收件箱">
-              <RefreshCw :size="12" :class="{ 'animate-spin-icon': loading }" />每 5 秒同步
+              <RefreshCw :size="12" :class="{ 'animate-spin-icon': loading }" />{{ cloudflare ? '立即同步' : '每 5 秒同步' }}
             </button>
           </div>
           <div class="flex items-center gap-4 text-xs muted">
@@ -418,6 +474,7 @@ onUnmounted(() => {
             </div>
             <div class="bubble">
               <b v-if="r.reason">{{ r.reason }}</b>
+              <b v-if="r.status === 'failed'">Telegram 同步失败</b>
               <button v-if="r.photo" class="row photo" :disabled="busy" @click="preview(r)">
                 <Image :size="17" />查看图片
               </button>

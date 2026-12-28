@@ -7,6 +7,7 @@ import {isTMA, webApp} from '../env/tma'
 import type {Bot} from '../types'
 
 const props = defineProps<{bot?: Bot}>()
+const cloudflare = import.meta.env.VITE_CLOUDFLARE
 const {busy, error, run} = useFeedback()
 const password = ref('')
 const confirmation = ref('')
@@ -51,14 +52,19 @@ function openBrowser() {
     <div class="panel-heading"><div>
       <h2>{{ bot ? '机器人备份与迁移' : '整站备份与迁移' }}</h2>
       <p v-if="bot">备份 @{{ bot.tg_bot_username }} 的配置、验证题库、访客、收件箱聊天原文与拦截记录、话题与消息映射、回复规则和垃圾词。恢复时需另填该机器人的有效 Token。</p>
+      <p v-else-if="cloudflare">备份账号、系统设置、邀请码及所有机器人的数据和加密 Token。请另外保管 TOKEN_KEY。</p>
       <p v-else>备份平台账号、系统设置、邀请码以及全部机器人的数据和加密 Token。请另行保管原服务器的 .env，恢复时必须使用原主密钥。</p>
     </div></div>
     <details class="steps mb">
-      <summary>{{ bot ? '如何在新平台恢复这个机器人？' : '如何在新服务器恢复整站？' }}</summary>
+      <summary>{{ bot ? '如何在新平台恢复这个机器人？' : '如何在新站点恢复整站？' }}</summary>
       <ol v-if="bot">
         <li>选择消息较少的时段，在旧平台暂停机器人，再下载最后一份备份。暂停期间不转发新消息，使用群内转发时请保留原话题群和机器人权限。</li>
         <li>在新平台请管理员打开「系统设置 → 恢复机器人备份」，选择归属用户，上传 .bfb，输入备份密码和原 Bot Token。</li>
         <li>点击「恢复并接管」后检查运行状态并测试双向收发。旧平台保持暂停，再次启动会把消息切回旧平台。</li>
+      </ol>
+      <ol v-else-if="cloudflare">
+        <li>在空白 Cloudflare 站点设置原 TOKEN_KEY，按需配置母机器人。</li>
+        <li>在系统设置中恢复 Cloudflare 版整站备份，再登录并核对各个机器人。</li>
       </ol>
       <ol v-else>
         <li>迁移期间暂停写入，保存最后一份备份和原 .env，停止旧服务。</li>

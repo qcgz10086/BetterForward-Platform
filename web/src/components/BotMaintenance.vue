@@ -12,6 +12,16 @@ const { busy, error, run } = useFeedback()
 const action = ref<'reset' | 'delete'>()
 const confirmation = ref('')
 const panel = ref<HTMLDetailsElement>()
+const pairing = ref('')
+const relay = ref(props.bot.relay_owner)
+async function linkRelay(action: 'pair'|'unlink'|'refresh') {
+  await run(async () => {
+    const base = '/api/bots/' + props.bot.id
+    if (action !== 'refresh') pairing.value = (await api(base + '/' + action, 'POST')).url || ''
+    relay.value = (await api<Bot>(base)).relay_owner
+    if (relay.value) pairing.value = ''
+  })
+}
 
 function cancel() {
   error.value = ''
@@ -39,6 +49,18 @@ async function submit() {
 <template>
   <details ref="panel" class="panel" @toggle="!panel?.open && cancel()">
     <summary>维护与移除</summary>
+    <section v-if="bot.panel_only && relay !== undefined && !action" class="mt">
+      <h3>Telegram 私聊接待</h3>
+      <p v-if="relay">已绑定 {{ relay }}，在 Telegram 引用收到的消息即可回复访客。</p>
+      <p v-else>用自己的 Telegram 接待账号打开一次性链接并点击「开始」。链接 5 分钟内有效，请勿分享。</p>
+      <div class="row wrap mt">
+        <button v-if="relay" class="btn" :disabled="busy" @click="linkRelay('unlink')">解除绑定</button>
+        <button v-else class="btn" :disabled="busy || bot.status!=='running'" @click="linkRelay('pair')">生成绑定链接</button>
+        <a v-if="pairing" :href="pairing" target="_blank" rel="noreferrer" class="btn primary">打开 Telegram</a>
+        <button class="btn" :disabled="busy" @click="linkRelay('refresh')">刷新绑定状态</button>
+      </div>
+      <p v-if="error" class="error-text">{{ error }}</p>
+    </section>
     <div v-if="!action" class="row wrap mt">
       <button
         v-if="bot.group_id && bot.status === 'running'"
