@@ -211,4 +211,6 @@ docker compose up -d
 
 原项目：[SideCloudGroup/BetterForward](https://github.com/SideCloudGroup/BetterForward) · [Original English README](docs/README_en.md)
 
+本项目参考了 [RosePanel Bot](https://github.com/mango0114/rose-panel-bot) 的免建群收件、面板聊天、消息搜索与归档、待回复筛选、广告拦截与审核、接待状态与自动回复、滑块与 Turnstile 验证、访客主页和版本检查等功能设计。
+
 Copyright © 2024 SideCloudGroup · [MIT License](LICENSE)
