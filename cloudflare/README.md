@@ -2,9 +2,67 @@
 
 基于 BetterForward Platform v1.0.0，构建版本为 `1.0.0-cf.3`。一个 Worker 提供 Web 控制台、Telegram Mini App、管理 API 和 Webhook。D1 按账号、机器人和收件范围组织数据。部署完成后即可关闭本机。
 
-[首次部署](#首次部署) · [配置与接入](#配置与接入) · [免费版用量](#免费版用量) · [升级](#升级) · [备份与恢复](#备份与恢复) · [迁移原版数据](#迁移原版数据)
+[网页极简部署](#网页极简部署) · [命令行部署](#首次部署) · [配置与接入](#配置与接入) · [免费版用量](#免费版用量) · [升级](#升级) · [备份与恢复](#备份与恢复) · [迁移原版数据](#迁移原版数据)
+
+## 网页极简部署
+
+新站可以从 GitHub 导入 [Cloudflare Workers](https://dash.cloudflare.com/)，全程在浏览器操作。部署时会创建或关联 D1 数据库并建表。已有站点请看[升级](#升级)，使用原来的数据库和密钥。
+
+### 1. 准备代码和两个密钥
+
+- **使用网页部署包**　解压 `betterforward-cloudflare-1.0.0-cf.3-web.zip`，在 [GitHub 新建空白私有仓库](https://github.com/new)，选择「上传已有文件」或 **Add file → Upload files**。把解压目录里的文件和文件夹一起拖入，保留子目录结构，提交后确认首页能看到 `wrangler.jsonc`、`package.json`、`migrations/` 和 `web/`。不要直接上传 ZIP，也不要上传保存了真实凭据的 `.secrets.json`、`.env` 或 `.dev.vars`。
+- **从完整仓库 Fork**　确认所选分支同时含有 `cloudflare/wrangler.jsonc` 和 `web/src/`。如果 Cloudflare 版在非默认分支，Fork 时取消仅复制默认分支，部署时选择含这两个路径的分支。
+
+双击网页包里的 [scripts/credentials.html](scripts/credentials.html)，点击「生成两项凭据」，将两项分别保存到密码管理器。助手可以断网使用，关闭后无法找回凭据。原版 cf.3 ZIP 未附助手，使用原包时可在含助手的 GitHub 分支打开该文件，点击 **Download raw file** 下载后打开。
+
+| 名称 | 类型 | 填入的值 |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | Secret | 用户 `admin` 的初始密码，16 至 256 个字符 |
+| `TOKEN_KEY` | Secret | 32 个随机字节的标准 Base64，共 44 个字符，保留末尾的 `=`。用于加密机器人 Token、AI 密钥和校验 Webhook，升级和整站恢复时沿用 |
+
+### 2. 导入 Cloudflare Workers
+
+打开 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，选择 **Create application → GitHub**（部分界面显示 **Import a repository**），授权并选中自己的仓库。按下表填入构建设置，命令由 Cloudflare 执行。
+
+| 配置项 | 新站填写内容 |
+| --- | --- |
+| Worker 名称 | `betterforward`，与 `wrangler.jsonc` 中的 `name` 一致 |
+| 生产分支 | 上一步提交或 Fork 的 Cloudflare 版分支 |
+| Root directory | 独立包根目录直接保留默认值。完整仓库填写 `cloudflare` |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy && npx wrangler d1 migrations apply DB --remote` |
+
+**首次部署前核对同名资源。** 如果账号里已有其他站点使用 `betterforward` 或 `betterforward-db`，先在自己仓库的 `wrangler.jsonc` 修改 `name` 和 `database_name` 为未占用的名称，页面上同步修改 Worker 名。保留绑定名 `DB`。Wrangler 会复用同名数据库，迁移会写入其中。
+
+点击 **Save and Deploy**，等构建日志显示迁移成功。首次自动生成的构建令牌可能缺少 D1 编辑权限，遇到权限错误按下方[常见问题](#常见问题)补充权限并重试。在 Worker 的 **Bindings** 中确认 `DB` 指向 `betterforward-db`。本版含 6 个迁移，重复部署只执行尚未应用的迁移。
+
+### 3. 在 Worker 中填写密钥
+
+进入刚创建的 Worker，打开 **Settings → Variables and Secrets → Add**。选择 **Secret**，逐项粘贴第一步保存的 `ADMIN_PASSWORD` 和 `TOKEN_KEY`，点击 **Deploy**。这两项供 Worker 运行时读取，填写位置在 Worker 设置下，避开 Build 的构建变量区域。保存后 Cloudflare 会隐藏值。
+
+### 4. 登录并接入 Telegram
+
+在 Worker 地址末尾加上 `/api/auth/public-config` 访问，返回的 JSON 中应有 `registration_mode`。新站默认为 `invite_only`，表示凭据格式校验通过且已读到 D1 平台配置。
+
+打开 Worker 的 HTTPS 地址，用 `admin` 和初始密码登录。从 [@BotFather](https://t.me/BotFather) 发送 `/newbot` 创建机器人，或通过 `/mybots` 获取已有 Token。**接入已有机器人会把消息切换到本站，切换前先暂停旧服务。**
+
+在控制台点击「接入机器人」，粘贴 Token 并选择「启用面板收件」。系统自动注册 Webhook。用访客账号私聊机器人发一条消息，在面板回复，确认访客收到了回复。需要 Telegram 私聊接待或话题群时，继续看[机器人与接待](#机器人与接待)。
+
+### 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 找不到 `package.json` 或 `wrangler.jsonc` | 将 Root directory 指向这两个文件所在目录，核对生产分支。完整仓库还需要同级的 `web/` 目录 |
+| 部署提示 D1 没有权限或鉴权失败 | 在 Worker 的 Settings → Build 确认构建令牌名称。打开 [My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens)，找到同名令牌，点击 Edit，保留原权限并为目标账号添加 Account → D1 → Edit。保存后回到构建记录点击 Retry build |
+| 登录提示「请配置 D1、ADMIN_PASSWORD 和 TOKEN_KEY」 | 检查运行时 Secret 名称、密码长度、密钥末尾的 `=` 和 D1 的 `DB` 绑定，保存后重新打开 Worker 地址 |
+| 页面能打开，登录报数据库错误 | 核对构建日志中第二条命令是否执行成功。若只填了 `npx wrangler deploy`，补齐上表的 Deploy command 后重试，保留已有密钥 |
+| 部署后要改密码 | 登录后在个人资料修改。修改后 D1 中的密码优先，保留这两项 Worker Secrets |
+
+参考 [RosePanel 极简部署](https://github.com/mango0114/rose-panel-bot#deploy)、[Workers Builds 配置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)、[自动创建资源](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning)和 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)。
 
 ## 首次部署
+
+以下为本地命令行方式。已完成网页部署的用户可直接看[配置与接入](#配置与接入)。
 
 使用 Node.js 24、npm 和已启用 Workers、D1 的 Cloudflare 账号。独立包解压后进入含 `wrangler.jsonc` 的目录。使用完整仓库时进入 `cloudflare` 目录。Windows PowerShell 若限制脚本执行，可用 `npm.cmd` 和 `npx.cmd`。
 
