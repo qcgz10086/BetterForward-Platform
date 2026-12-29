@@ -25,13 +25,15 @@ export async function checkVersion(assets, request = fetch) {
     return response.json()
   }
   try {
-    const latest = (await github('/git/ref/heads/main')).object?.sha
+    // 新部署首次检查时，避免复用上一版查询 main 的缓存。
+    const latest = (await github('/git/ref/heads/main?deployed=' + deployed)).object?.sha
     if (!isCommit(latest)) return { ...result, status: 'unavailable' }
     result.latest = latest
     if (latest === deployed) return { ...result, status: 'current', same: true }
 
     const { status, files } = await github('/compare/' + deployed + '...' + latest + '?per_page=1')
-    if (status === 'diverged' || status === 'behind') return { ...result, status: 'different', same: false }
+    if (status === 'behind') return { ...result, status: 'ahead', same: false }
+    if (status === 'diverged') return { ...result, status: 'different', same: false }
     if (status !== 'ahead' || !Array.isArray(files) || !files.length)
       return { ...result, status: 'unavailable' }
     const docsOnly = files.every((file) =>

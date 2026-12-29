@@ -19,6 +19,7 @@ const versionMessages = {
   current: '已是最新版本',
   update: '发现新版本',
   docs: '仅文档更新，无需升级',
+  ahead: '当前部署领先于 GitHub 返回的提交，无需升级',
   different: '版本不同，请查看提交记录',
   unmarked: '当前构建未标注提交号',
   unavailable: '暂时无法获取更新信息，请稍后重试',

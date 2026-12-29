@@ -7,7 +7,7 @@ const latest = 'b'.repeat(40)
 const assets = { fetch: () => Response.json({ version: 'test', commit: deployed }) }
 const head = (sha) => Response.json({ object: { sha } })
 const compare = (files, status = 'ahead') => checkVersion(assets, (url) => {
-  if (url.endsWith('/git/ref/heads/main')) return head(latest)
+  if (url.endsWith('/git/ref/heads/main?deployed=' + deployed)) return head(latest)
   assert.ok(url.endsWith('/compare/' + deployed + '...' + latest + '?per_page=1'))
   return Response.json({ status, files })
 })
@@ -40,10 +40,15 @@ test('仅文档更新与程序更新分别提示，重命名检查原路径', as
 
 test('分叉、上游落后和不完整的比较不会误报最新版或仅文档更新', async () => {
   const doc = { filename: 'README.md' }
-  for (const status of ['behind', 'diverged'])
-    assert.equal((await compare([doc], status)).status, 'different')
+  assert.equal((await compare([doc], 'diverged')).status, 'different')
   for (const files of [[], undefined, Array(300).fill(doc)])
     assert.equal((await compare(files)).status, 'unavailable')
+})
+
+test('GitHub 缓存返回旧提交时标明部署领先', async () => {
+  const result = await compare([], 'behind')
+  assert.equal(result.status, 'ahead')
+  assert.equal(result.same, false)
 })
 
 test('构建信息缺失或无效时跳过 GitHub 请求', async () => {
