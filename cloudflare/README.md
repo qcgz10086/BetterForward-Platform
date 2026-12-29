@@ -153,7 +153,9 @@ cf.3 默认启用以下优化。部署时沿用现有 Worker 和 D1 即可。
 
 ## 升级
 
-在「系统设置 → 面板版本」点击「检查版本」，可查看当前部署与上游 GitHub `main` 的提交号。仅 README 或 `docs/` 下的 Markdown 文档有变化时，面板会提示无需升级。检查版本不会自动部署。
+Cloudflare 版的后续修复随 `main` 发布。通过 Fork 部署时，先在 GitHub 点击 **Sync fork → Update branch**，再到 Workers 检查 `main` 的构建和部署结果。原先连接 `codex/cloudflare` 的站点，请将生产分支改为 `main`，根目录设为 `cloudflare`，沿用原 Worker、D1 和密钥。
+
+在「系统设置 → 面板版本」点击「检查版本」，可查看当前部署与上游 GitHub `main` 的提交号。GitHub API 不可用时，系统会通过 GitHub 的公开提交订阅核对最新提交号。提交号不同时，系统会尝试比较变更文件。仅 README 或 `docs/` 下的 Markdown 文档有变化时，面板会提示无需升级。若无法获取变更详情，可点击「查看差异」。检查版本不会自动部署。
 
 Workers Builds 和本地 Git 仓库构建会自动记录提交号。使用不含 Git 历史的源码包时，可在构建前将环境变量 `BETTERFORWARD_COMMIT` 设为源码对应的完整 40 位提交号。缺少提交号时，面板会提示当前构建未标注提交号。
 

@@ -30,6 +30,7 @@ interface VersionInfo {
   latest: string
   same: boolean | null
   deployed?: string
+  apiIssue?: string
   status?: keyof typeof versionMessages
 }
 const version = ref<VersionInfo>()
@@ -114,7 +115,12 @@ onMounted(load)
       <code v-if="version.deployed">{{ version.deployed.slice(0,12) }}</code>
       <template v-if="version.latest"> · GitHub {{ version.branch }}
         <a class="btn link" :href="'https://github.com/qcgz10086/BetterForward-Platform/commit/' + version.latest" target="_blank" rel="noopener noreferrer">{{ version.latest.slice(0,12) }}</a>
+        <span v-if="version.apiIssue">{{ version.apiIssue === 'rate_limit' ? '（GitHub API 限流，已通过提交订阅核对）' : '（已通过提交订阅核对）' }}</span>
+        <a v-if="version.deployed && version.deployed !== version.latest" class="btn link"
+          :href="'https://github.com/qcgz10086/BetterForward-Platform/compare/' + version.deployed + '...' + version.latest"
+          target="_blank" rel="noopener noreferrer">查看差异</a>
       </template>
+      <span v-else-if="version.apiIssue === 'rate_limit'"> · GitHub API 已限流</span>
     </p>
   </section>
   <BackupPanel class="mt" />

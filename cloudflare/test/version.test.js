@@ -62,16 +62,52 @@ test('构建信息缺失或无效时跳过 GitHub 请求', async () => {
   assert.equal(requests, 0)
 })
 
-test('GitHub 限流、超时、异常内容及比较失败均提示稍后重试', async () => {
+const entry = (sha) => '<entry>\n <id>tag:github.com,2008:Grit::Commit/' + sha + '</id></entry>'
+const feed = (entries) => new Response(
+  '<feed><id>tag:github.com,2008:/qcgz10086/BetterForward-Platform/commits/main</id>' + entries + '</feed>',
+)
+
+test('GitHub API 限流或超时时改用公开提交订阅，每次请求有独立超时', async () => {
+  for (const issue of ['rate_limit', 'network']) {
+    const calls = []
+    const result = await checkVersion(assets, (url, options) => {
+      calls.push({ url, signal: options.signal })
+      if (calls.length === 2) return feed(entry(deployed) + entry(latest))
+      if (issue === 'network') throw new Error('timeout')
+      return new Response('', { status: 403, headers: { 'x-ratelimit-remaining': '0' } })
+    })
+    assert.equal(calls.length, 2)
+    assert.notEqual(calls[0].signal, calls[1].signal)
+    assert.ok(calls[1].url.startsWith('https://github.com/qcgz10086/BetterForward-Platform/commits/main.atom?'))
+    assert.equal(result.status, 'current')
+    assert.equal(result.apiIssue, issue)
+    assert.equal(result.latest, deployed)
+  }
+})
+
+test('订阅首条异常、仓库不符或两个来源都失败，不能使用旧记录判定最新', async () => {
   for (const request of [
     () => new Response('', { status: 403 }),
     () => Promise.reject(new Error('timeout')),
     () => new Response('invalid'),
     () => head('short'),
-    url => url.includes('/compare/') ? new Response('', { status: 404 }) : head(latest),
+    () => feed(entry('short') + entry(deployed)),
+    () => new Response('<feed>' + entry(deployed) + '</feed>'),
   ]) {
     const result = await checkVersion(assets, request)
     assert.equal(result.status, 'unavailable')
     assert.equal(result.same, null)
+  }
+})
+
+test('已获取两个不同的提交号但无法比较时保留差异链接所需信息', async () => {
+  for (const request of [
+    url => url.includes('/compare/') ? new Response('', { status: 404 }) : head(latest),
+    url => url.includes('.atom') ? feed(entry(latest)) : new Response('', { status: 429 }),
+  ]) {
+    const result = await checkVersion(assets, request)
+    assert.equal(result.status, 'different')
+    assert.equal(result.same, false)
+    assert.equal(result.latest, latest)
   }
 })
