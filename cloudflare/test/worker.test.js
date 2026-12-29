@@ -35,8 +35,15 @@ const options = () =>
       TURNSTILE_SECRET_KEY: 'secret',
     },
     d1Databases: ['DB'],
+    serviceBindings: {
+      ASSETS: (req) => new URL(req.url).pathname === '/version.json'
+        ? Response.json({ version: 'test', commit: 'a'.repeat(40) })
+        : new Response('', { status: 404 }),
+    },
     async outboundService(req) {
       const url = new URL(req.url)
+      if (url.hostname === 'api.github.com' && url.pathname.endsWith('/git/ref/heads/main'))
+        return Response.json({ object: { sha: 'a'.repeat(40) } })
       if (url.hostname === 'api.openai.com')
         return Response.json({
           choices: [
@@ -211,6 +218,8 @@ test('管理员登录、跨站请求保护和注册策略', async () => {
   user = (await create('guest')).access_token
   await post('/api/auth/register', { username: 'second', password, invite_code: invite.code }, 403)
   await call('/api/admin/users', undefined, 403, 'GET', user)
+  await call('/api/admin/version', undefined, 403, 'GET', user)
+  assert.equal((await call('/api/admin/version')).status, 'current')
   assert.equal((await call('/api/admin/invites'))[0].used_count, 1)
   await call('/api/admin/invites/' + invite.code, undefined, 204, 'DELETE')
   await put('/api/admin/settings', { registration_mode: 'closed', default_max_bots: 3 })

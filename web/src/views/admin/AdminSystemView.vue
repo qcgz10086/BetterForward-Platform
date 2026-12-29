@@ -15,8 +15,29 @@ interface Overview {
 }
 const form = reactive({registration_mode: 'invite_only', default_max_bots: 3})
 const overview = ref<Overview>()
-const version = ref<{current: string, branch: string, latest: string, same: boolean | null}>()
+const versionMessages = {
+  current: '已是最新版本',
+  update: '发现新版本',
+  docs: '仅文档更新，无需升级',
+  different: '版本不同，请查看提交记录',
+  unmarked: '当前构建未标注提交号',
+  unavailable: '暂时无法获取更新信息，请稍后重试',
+}
+interface VersionInfo {
+  current: string
+  branch: string
+  latest: string
+  same: boolean | null
+  deployed?: string
+  status?: keyof typeof versionMessages
+}
+const version = ref<VersionInfo>()
+function versionMessage(info: VersionInfo) {
+  const status = info.status ?? (info.same === null ? 'unmarked' : info.same ? 'current' : 'different')
+  return versionMessages[status]
+}
 function checkVersion() {
+  version.value = undefined
   return run(async () => { version.value = await api('/api/admin/version') })
 }
 const ready = ref(false)
@@ -87,9 +108,13 @@ onMounted(load)
   <section class="panel mt">
     <div class="panel-heading"><div><h2>面板版本</h2><p>与 GitHub 对应分支的最新提交比较，检查时不会更新服务。</p></div>
       <button class="btn" :disabled="busy" @click="checkVersion">检查版本</button></div>
-    <p v-if="version" class="notice">当前 {{ version.current }} · {{ version.branch }}
-      <a class="btn link" :href="'https://github.com/qcgz10086/BetterForward-Platform/commit/' + version.latest" target="_blank" rel="noopener noreferrer">{{ version.latest.slice(0,12) }}</a>
-      {{ version.same === null ? '当前构建未标注提交号' : version.same ? '已是最新版本' : '版本不同，请查看提交记录' }}</p>
+    <p v-if="version" class="notice" role="status">
+      <strong>{{ versionMessage(version) }}</strong> · 当前 {{ version.current }}
+      <code v-if="version.deployed">{{ version.deployed.slice(0,12) }}</code>
+      <template v-if="version.latest"> · GitHub {{ version.branch }}
+        <a class="btn link" :href="'https://github.com/qcgz10086/BetterForward-Platform/commit/' + version.latest" target="_blank" rel="noopener noreferrer">{{ version.latest.slice(0,12) }}</a>
+      </template>
+    </p>
   </section>
   <BackupPanel class="mt" />
   <section v-if="cloudflare" class="panel mt">

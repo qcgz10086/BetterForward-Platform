@@ -1,6 +1,7 @@
 import { matches, Problem, webhookSecret } from './security.js'
 import { check, choice, str, int, random, sha, enc, hex, hmac, now, notFound } from './common.js'
 import { telegram, removeBot } from './telegram.js'
+import { checkVersion } from './version.js'
 
 const userSQL = `SELECT id, username, display_name, role, max_bots, is_active, tg_user_id,tg_username,
  tg_photo_url,created_at,last_login_at,(SELECT count(*) FROM bots WHERE account=accounts.id) bot_count FROM accounts`
@@ -243,15 +244,7 @@ export async function admin(c, action, id) {
   const get = method === 'GET',
     post = method === 'POST'
   if (action === 'master' && post) return initMaster(c)
-  if (action === 'version' && get) {
-    const current = '1.0.0-cf.3'
-    const resp = await fetch('https://api.github.com/repos/qcgz10086/BetterForward-Platform/commits/main', {
-      headers: { 'User-Agent': 'BetterForward' },
-      signal: AbortSignal.timeout(5000),
-    }).catch(() => null)
-    const latest = resp?.ok ? (await resp.json()).sha : ''
-    return { current, branch: 'main', latest, same: latest ? latest.startsWith('5a7883a') : null }
-  }
+  if (action === 'version' && get) return checkVersion(c.env.ASSETS)
   if (action === 'overview' && get) {
     const data = await db.one(`SELECT (SELECT count(*) FROM accounts) users,count(*) bots,
       count(*) FILTER(WHERE enabled AND connected AND (panel_only OR group_id IS NOT NULL)) running_bots,

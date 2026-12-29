@@ -153,6 +153,10 @@ cf.3 默认启用以下优化。部署时沿用现有 Worker 和 D1 即可。
 
 ## 升级
 
+在「系统设置 → 面板版本」点击「检查版本」，可查看当前部署与上游 GitHub `main` 的提交号。仅 README 或 `docs/` 下的 Markdown 文档有变化时，面板会提示无需升级。检查版本不会自动部署。
+
+Workers Builds 和本地 Git 仓库构建会自动记录提交号。使用不含 Git 历史的源码包时，可在构建前将环境变量 `BETTERFORWARD_COMMIT` 设为源码对应的完整 40 位提交号。缺少提交号时，面板会提示当前构建未标注提交号。
+
 **已有站点使用 `npm run deploy`，保留原密钥和数据库。** 将原 Worker 名称、数据库名称、`database_id` 和自定义域名配置填到新版 `wrangler.jsonc`，保留新版 `assets`、`triggers` 与绑定名 `DB`。在切换期间暂停写入，先[导出 D1](https://developers.cloudflare.com/d1/cli-commands/#d1-export)。
 
 ```sh
