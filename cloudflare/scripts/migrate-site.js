@@ -98,15 +98,18 @@ export async function convertSite(file, password, master, env) {
         spam_thread: rows.meta.spam_thread,
       })
       const aiRow = ai.find((r) => r.bot_id === bot.id)
-      if (aiRow)
+      if (aiRow) {
+        const { custom = false, ...config } = JSON.parse(aiRow.config)
         rows.settings.push({
           name: 'ai',
           revision: aiRow.revision,
           data: JSON.stringify({
-            config: JSON.parse(aiRow.config),
+            config,
+            custom: custom === true,
             key: aiRow.encrypted_key ? await rewrap(aiRow.encrypted_key, 'ai:' + id) : null,
           }),
         })
+      }
       rows.candidates = candidates.filter((r) => r.bot_id === bot.id)
       let top = offset
       for (const e of rows.events) {
@@ -115,6 +118,7 @@ export async function convertSite(file, password, master, env) {
         top = Math.max(top, e.id)
       }
       for (const f of rows.feedback) f.event += offset
+      for (const v of rows.visitors) if (v.answered) v.answered += offset
       offset = top
       for (const name of [
         'settings',

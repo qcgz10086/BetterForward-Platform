@@ -765,6 +765,37 @@ function bfb(files) {
   cipher.setAAD(header)
   return new Blob([header, cipher.update(zipSync(files)), cipher.final(), cipher.getAuthTag()])
 }
+test('迁移已读和待回复混合会话，分别删除带空格和不带空格的旧垃圾词', async () => {
+  const SQL = await initSqlJs()
+  const old = new SQL.Database()
+  old.run(`CREATE TABLE settings(key,value);
+    CREATE TABLE topics(user_id,thread_id,note);
+    CREATE TABLE desk_messages(id,scope,uid,origin,mid,kind,body,created,links,revision,replied_through);
+    INSERT INTO desk_messages VALUES(1,0,301,'in',88,'text','已读',1721111111,'[]',1,1),
+    (2,0,302,'in',89,'text','待回',1721111234,'[]',1,NULL)`)
+  const converted = convertTables(old, {
+    meta: { tg_bot_id: 123456, panel_only: true, language: 'zh_CN' },
+    words: JSON.stringify({ keywords: ['推广', ' 推广 ', 'x'.repeat(501)] }),
+  })
+  old.close()
+  const instance = new Miniflare(options())
+  try {
+    await migrate(instance)
+    const login = await session(instance)
+    const request = (path, body, method = 'GET') => call(path, body, 200, method, login, {}, instance)
+    await request('/api/admin/restore-bot',
+      form({ token, owner_id: 1, snapshot: new Blob([JSON.stringify(converted)]) }), 'POST')
+    const poll = await request(inbox + '/sync?scope=0&pending=true')
+    assert.equal(poll.pending, 1)
+    assert.deepEqual(poll.contacts.items.map(row => row.uid), [302])
+    const words = base + '/spam-keywords'
+    const left = await request(words, { keywords: [' 推广 '] }, 'DELETE')
+    assert.deepEqual(left, ['推广', 'x'.repeat(501)])
+    assert.deepEqual(await request(words, { keywords: left }, 'DELETE'), [])
+  } finally {
+    await instance.dispose()
+  }
+})
 test('旧版 SQLite、BFB1 单机器人和整站转换后恢复，重新加密令牌', async () => {
   const SQL = await initSqlJs()
   const old = new SQL.Database()
@@ -797,18 +828,28 @@ test('旧版 SQLite、BFB1 单机器人和整站转换后恢复，重新加密�
   const cipher = createCipheriv('aes-256-gcm', masterKey, iv)
   const sealed = Buffer.concat([cipher.update(token), cipher.final(), cipher.getAuthTag()])
   const secret = 'v1:' + iv.toString('base64url') + ':' + sealed.toString('base64url')
+  const secondIv = randomBytes(12)
+  const secondCipher = createCipheriv('aes-256-gcm', masterKey, secondIv)
+  const encrypted = Buffer.concat([secondCipher.update('234567:' + 'B'.repeat(35)), secondCipher.final(), secondCipher.getAuthTag()])
+  const secondSecret = 'v1:' + secondIv.toString('base64url') + ':' + encrypted.toString('base64url')
+  const second = new SQL.Database(bytes)
+  second.run('ALTER TABLE desk_messages ADD COLUMN replied_through INTEGER; DELETE FROM desk_messages WHERE id=2; UPDATE desk_messages SET replied_through=1')
   const catalog = new SQL.Database()
   catalog.run(`CREATE TABLE platform_settings(key,value);CREATE TABLE users(id,role,is_active,username,display_name);
  INSERT INTO users VALUES(1,'admin',1,'admin','站长');
- CREATE TABLE invite_codes(code);CREATE TABLE bot_ai(bot_id);CREATE TABLE candidate_groups(bot_id);
+ CREATE TABLE invite_codes(code);CREATE TABLE bot_ai(bot_id,config,revision,encrypted_key);
+ INSERT INTO bot_ai VALUES(2,'{"custom":true,"base_url":"https://ai.example.org/v1"}',1,NULL);CREATE TABLE candidate_groups(bot_id);
  CREATE TABLE tenant_bots(id,tg_bot_id,bot_uid,owner_id,tg_bot_username,tg_bot_name,encrypted_token,group_id,language,is_enabled,panel_only);
- INSERT INTO tenant_bots VALUES(1,123456,'publicid',1,'before_bot','测试','${secret}',-100,'zh_CN',1,0)`)
+ INSERT INTO tenant_bots VALUES(1,123456,'publicid',1,'before_bot','测试','${secret}',-100,'zh_CN',1,0);
+ INSERT INTO tenant_bots VALUES(2,234567,'secondid',1,'second_bot','第二个','${secondSecret}',-100,'zh_CN',0,0)`)
   const site = bfb({
     'platform.db': catalog.export(),
     'tenants/bot_1/storage.db': bytes,
+    'tenants/bot_2/storage.db': second.export(),
     'tenants/bot_1/spam_keywords.json': words,
     'manifest.json': strToU8('{"kind":"platform","version":1}'),
   })
+  second.close()
   catalog.close()
   const convertedSite = await convertSite(site, password, masterKey.toString('hex'), { TOKEN_KEY: key })
   for (const platform of [false, true]) {
@@ -841,10 +882,17 @@ test('旧版 SQLite、BFB1 单机器人和整站转换后恢复，重新加密�
       assert.equal((await read('/templates'))[0].content, '原模板')
       assert.equal((await read('/inbox')).items[0].body, '原群回复')
       assert.equal((await read('/visitors')).items[0].message_count, 17)
-      const ids = await (
-        await instance.getD1Database('DB')
-      )
-        .prepare('SELECT mid,group_mid FROM events ORDER BY id')
+      const db = await instance.getD1Database('DB')
+      if (platform) {
+        const visitor = await db.prepare('SELECT answered FROM visitors WHERE bot=234567').first()
+        assert.equal(visitor.answered, 3)
+        const ai = await db.prepare("SELECT data FROM settings WHERE bot=234567 AND name='ai'").first()
+        assert.deepEqual(JSON.parse(ai.data), {
+          custom: true, config: { base_url: 'https://ai.example.org/v1' }, key: null,
+        })
+      }
+      const ids = await db
+        .prepare('SELECT mid,group_mid FROM events WHERE bot=123456 ORDER BY id')
         .raw()
       assert.deepEqual(ids, [
         [88, 423],

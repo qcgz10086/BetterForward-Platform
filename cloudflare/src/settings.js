@@ -213,9 +213,10 @@ export async function settings(c, path, id) {
     const items = config.keywords.items
     if (method === 'GET') return items
     check(method === 'POST' || method === 'DELETE')
-    const words = (Array.isArray(b.keywords) ? b.keywords : str(b.keywords, 200000).split(/\r?\n/))
-      .map((w) => str(w, 500, 0))
-      .filter(Boolean)
+    const values = Array.isArray(b.keywords) ? b.keywords : str(b.keywords, 200000).split(/\r?\n/)
+    check(values.every((word) => typeof word === 'string'))
+    // 删除时按旧词库中的原文精确匹配，保留首尾空格。
+    const words = method === 'POST' ? values.map((w) => str(w, 500, 0)).filter(Boolean) : values
     const remove = new Set(words)
     const result =
       method === 'POST' ? [...new Set([...items, ...words])] : items.filter((w) => !remove.has(w))

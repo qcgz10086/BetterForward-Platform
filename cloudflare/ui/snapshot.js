@@ -89,6 +89,7 @@ export function convertTables(db, { meta, words }) {
         name: String(uid),
         permissions: {},
         banned: 0,
+        answered: 0,
         first_seen: Math.floor(Date.now() / 1000),
         last_seen: 0,
         color: 'teal',
