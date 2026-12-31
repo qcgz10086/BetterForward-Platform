@@ -6,7 +6,7 @@ import { photo } from './telegram.js'
 
 const fields = `SELECT e.id,e.uid,e.origin,e.kind,e.body,e.translation,e.links,e.created,e.edited,e.reason,e.revision,e.status,
  (e.file_id IS NOT NULL) attached,(e.kind='photo' AND e.file_id IS NOT NULL) photo,
- v.name,v.username,v.nickname,v.bio,v.color,v.note,v.banned,v.incoming>v.answered pending
+ v.name,v.username,v.nickname,v.bio,v.color,v.note,v.banned,v.banned=0 AND v.incoming>v.answered pending
  `
 const join = ' ON v.bot=e.bot AND v.scope=e.scope AND v.uid=e.uid '
 
@@ -80,7 +80,7 @@ export async function stats(c) {
     const [summary, rows] = await db.batch([
       db.prepare(
         `SELECT count(*) users,count(*) FILTER(WHERE banned) banned_users,count(*) FILTER(WHERE verified_at>=?) verified_users,
-        count(*) FILTER(WHERE incoming>answered) pending,count(*) FILTER(WHERE last_seen>=?) active_users_today,
+        count(*) FILTER(WHERE banned=0 AND incoming>answered) pending,count(*) FILTER(WHERE last_seen>=?) active_users_today,
         count(*) FILTER(WHERE first_seen>=?) new_users_today FROM visitors WHERE bot=? AND scope=?`,
         verifiedSince(c),
         starts[13],
@@ -132,7 +132,7 @@ function queryPage(c, contacts, q) {
     source = ' FROM visitors v' + index + ' CROSS JOIN events e' + join
     order = 'v.latest'
     conditions.push('e.id=v.latest', 'v.latest>0')
-    if (pending) conditions.push('v.incoming>v.answered')
+    if (pending) conditions.push('v.banned=0 AND v.incoming>v.answered')
   } else {
     const index = q.get('uid')
       ? 'dialog'

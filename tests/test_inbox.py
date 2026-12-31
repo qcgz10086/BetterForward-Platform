@@ -46,6 +46,17 @@ def review(api, row, action='release', scope=0):
     return api.post(BOX+'/review/'+str(row['id']), json=dict(scope=scope, revision=row['revision'], action=action))
 
 
+def test_banned_contact_excluded_from_pending(api, panel):
+    deliver(api, panel[0], inbound(10, 'hello'))
+    api.post(BASE+'/visitors/123/ban').raise_for_status()
+    assert not api.get(BOX+'?pending=true').json()['items']
+    assert not api.get(BOX).json()['items'][0]['pending']
+    assert api.get(BASE+'/stats').json()['pending'] == 0
+    api.post(BASE+'/visitors/123/unban').raise_for_status()
+    assert api.get(BOX+'?pending=true').json()['items'][0]['uid'] == 123
+    assert api.get(BASE+'/stats').json()['pending'] == 1
+
+
 def test_panel_chat_pending_search_restart(api, panel, provider):
     bot, engine, sent = panel
     configure(api, presence='busy', busy='稍等')

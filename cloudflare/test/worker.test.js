@@ -175,6 +175,7 @@ test('cf.2 升级时重建不同收件范围的计数，按本地午夜归入统
         .bind(JSON.stringify({ time_zone: 'Asia/Kathmandu' }))
         .run()
       await old.prepare('INSERT INTO visitors(bot,scope,uid) VALUES(123456,0,10),(123456,-200,10)').run()
+      await old.prepare('INSERT INTO visitors(bot,scope,uid,banned,incoming) VALUES(123456,0,11,1,5)').run()
       await old
         .prepare(
           `INSERT INTO events(bot,scope,uid,origin,mid,created) VALUES
@@ -393,6 +394,16 @@ test('同步版本跟踪消息、编辑、备注、待回复和审核状态，�
   const filtered = await call(inbox + '/sync?pending=true&kind=links&filter=客服备注&q=链接')
   assert.equal(filtered.contacts.items.length, 1)
   assert.equal(filtered.page.items[0].uid, 239)
+  await post(base + '/visitors/239/ban')
+  const banned = await call(inbox + '/sync?pending=true&since=' + filtered.version)
+  assert.equal(banned.pending, initial.pending)
+  assert.equal((await call(base + '/stats')).pending, initial.pending)
+  assert.ok(!banned.contacts.items.some(r => r.uid === 239))
+  const history = (await call(inbox + '?uid=239')).items[0]
+  assert.equal(history.banned, 1)
+  assert.equal(history.pending, 0)
+  await post(base + '/visitors/239/unban')
+  assert.equal((await poll(banned.version)).pending, initial.pending + 1)
   await post(inbox + '/reply/239', { scope: 0, text: '已读' })
   const replied = await poll(changed.version)
   assert.equal(replied.pending, initial.pending)

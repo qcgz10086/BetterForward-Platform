@@ -16,7 +16,7 @@ const props = defineProps<{
     banned?: boolean
   }
 }>()
-const emit = defineEmits<{ close: []; refresh: [] }>()
+const emit = defineEmits<{ close: []; refresh: [banned?: boolean] }>()
 const path = '/api/bots/' + props.botId + '/visitors/' + props.person.uid
 const { busy, error, run } = useFeedback()
 const note = ref(props.person.note || '')
@@ -48,7 +48,7 @@ function update(action: string) {
       await api(path + '/verify', 'POST', { verified: !verified.value })
       verified.value = !verified.value
     } else await api(path + '/' + action, 'POST')
-    emit('refresh')
+    emit('refresh', action === 'ban' ? true : action === 'unban' ? false : undefined)
   }, '访客资料已更新')
 }
 </script>

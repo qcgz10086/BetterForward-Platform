@@ -211,6 +211,8 @@ async function refresh(append = false, silent = false) {
     holds.value = contacts.holds
     const current = people.value.find((r) => r.uid === selected.value?.uid)
     if (current) selected.value = current
+    else if (pending.value && chat.value && page.items.some(r => r.uid === selected.value?.uid && r.banned))
+      return change('all')
     if (silent && records.value.length > 50 && page.more && page.items.length) {
       const last = page.items[page.items.length - 1].id
       const overlap = records.value.some((r) => r.id === last)
@@ -237,6 +239,14 @@ async function refresh(append = false, silent = false) {
       schedule()
     }
   }
+}
+function visitorUpdated(banned?: boolean) {
+  if (banned !== undefined) {
+    if (selected.value) selected.value.banned = banned
+    if (!cloudflare) void work.reload()
+    if (banned && pending.value) return change('all')
+  }
+  void refresh()
 }
 function change(id: string, row?: Entry) {
   if (!row) profile.value = false
@@ -559,7 +569,7 @@ onUnmounted(() => {
         :key="selected.uid"
         :bot-id="bot.id"
         :person="selected"
-        @refresh="refresh()"
+        @refresh="visitorUpdated"
         @close="profile = false"
       />
     </div>
