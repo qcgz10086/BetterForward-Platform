@@ -46,6 +46,22 @@ def review(api, row, action='release', scope=0):
     return api.post(BOX+'/review/'+str(row['id']), json=dict(scope=scope, revision=row['revision'], action=action))
 
 
+def test_inbox_mark_all_read_keeps_history(api, panel):
+    bot, _, sent = panel
+    deliver(api, bot, inbound(10, 'first'))
+    deliver(api, bot, inbound(11, 'second', 456))
+    before = items(api)
+    assert api.get(BOX+'?q=absent').json()['pending'] == 2
+    assert api.post(BOX+'/read-all', json={'scope': -1}).status_code == 409
+    assert api.post(BOX+'/read-all', json={'scope': 0}).json()['marked'] == 2
+    assert api.post(BOX+'/read-all', json={'scope': 0}).json()['marked'] == 0
+    assert not api.get(BOX+'?pending=true').json()['items']
+    assert api.get(BASE+'/stats').json()['pending'] == 0
+    assert items(api) == before and not sent
+    deliver(api, bot, inbound(12, 'new'))
+    assert api.get(BOX).json()['pending'] == 1
+
+
 def test_banned_contact_excluded_from_pending(api, panel):
     deliver(api, panel[0], inbound(10, 'hello'))
     api.post(BASE+'/visitors/123/ban').raise_for_status()
@@ -564,6 +580,9 @@ def test_arrival_while_sending_remains_pending(api, hosted, monkeypatch, source)
     monkeypatch.setattr(engine.bot, 'send_message', original_send)
     deliver(api, bot, group_message(bot, 4, 'next answer', 456))
     assert not api.get(BOX+'?pending=true').json()['items']
+    assert api.get(BOX).json()['pending'] == 0
+    assert api.get(BASE+'/stats').json()['pending'] == 0
+    assert items(api)[0]['body'] == 'next answer'
 
 
 @pytest.mark.parametrize('change', ['ban', 'switch'])

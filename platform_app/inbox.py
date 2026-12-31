@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 LATEST_CONVERSATIONS = """SELECT uid,max(id) last_id,NOT EXISTS (SELECT 1 FROM blocked_users WHERE user_id=desk_messages.uid)
                 AND max(CASE WHEN origin='in' THEN id ELSE 0 END) >
-                max(CASE WHEN origin IN ('panel','group','template') THEN coalesce(replied_through,id) ELSE 0 END) pending
+                max(CASE WHEN origin IN ('panel','group','template') THEN coalesce(replied_through,id)
+                         WHEN origin='in' THEN coalesce(replied_through,0) ELSE 0 END) pending
             FROM desk_messages WHERE scope=? AND origin!='hold' GROUP BY uid"""
 
 

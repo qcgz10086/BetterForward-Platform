@@ -44,7 +44,7 @@ const options = () =>
       const url = new URL(req.url)
       if (url.hostname === 'api.github.com' && url.pathname.endsWith('/git/ref/heads/main'))
         return Response.json({ object: { sha: 'a'.repeat(40) } })
-      if (url.hostname === 'api.openai.com')
+      if (url.hostname === 'api.openai.com' || url.href === 'https://ai.gateway.com/v1/chat/completions')
         return Response.json({
           choices: [
             { message: { content: JSON.stringify({ score: 5, language: 'en', translation: '你好' }) } },
@@ -335,6 +335,11 @@ test('欢迎语、自动回复、模板、在线状态与并发编辑', async ()
     title: '服务台',
   })
   await put(inbox + '/settings', { ...initial, expected: initial, presence: 'offline' }, 409)
+  const filters = await put(inbox + '/settings', { normalize: true, expected: { normalize: false } })
+  assert.equal(filters.presence, 'busy')
+  assert.equal(filters.title, '服务台')
+  assert.equal(filters.normalize, true)
+  await put(inbox + '/settings', { normalize: false })
   await incoming(14, '售后')
   assert.equal(calls.at(-1).text, initial.busy)
   const uid = (await call(base)).bot_uid
@@ -362,6 +367,10 @@ test('访客筛选、独立权限、备注、封禁、验证与个人主页', as
   await post('/api/public' + url.pathname, { challenge: url.hash.slice(1) }, 410)
 })
 test('关键词审核放行、反馈和统计', async () => {
+  const words = base + '/spam-keywords'
+  const added = await post(words, { keywords: ['广告A', '广告B', '广告C'] })
+  assert.deepEqual(await call(words, { keywords: added.slice(0, 2) }, 200, 'DELETE'), ['广告C'])
+  assert.deepEqual(await call(words, { keywords: ['广告C'] }, 200, 'DELETE'), [])
   await post(base + '/spam-keywords', { keywords: 'spam' })
   await incoming(15, 'spam')
   const entry = (await call(inbox + '/messages?kind=hold')).items[0]
@@ -416,6 +425,27 @@ test('同步版本跟踪消息、编辑、备注、待回复和审核状态，�
   assert.equal((await poll(held.version)).contacts.holds, initial.contacts.holds)
   assert.equal((await call(base + '/stats')).blocked_today, 0)
 })
+test('全部已读按收件范围更新，不发消息、不改聊天记录和拦截箱', async () => {
+  await incoming(825, 'first')
+  await incoming(826, 'second')
+  await incoming(825, 'spam')
+  const before = await call(inbox + '/sync?scope=0')
+  const sent = calls.length
+  await post(inbox + '/read-all', { scope: -123 }, 409)
+  assert.ok(before.pending >= 2)
+  assert.equal((await post(inbox + '/read-all', { scope: 0 })).marked, before.pending)
+  assert.equal((await post(inbox + '/read-all', { scope: 0 })).marked, 0)
+  const after = await call(inbox + '/sync?scope=0&pending=true&since=' + before.version)
+  assert.equal(after.pending, 0)
+  assert.equal(after.contacts.items.length, 0)
+  assert.equal(after.contacts.holds, before.contacts.holds)
+  assert.deepEqual(after.page.items.map(r => r.id), before.page.items.map(r => r.id))
+  assert.equal(calls.length, sent)
+  await incoming(825, 'new')
+  assert.equal((await call(base + '/stats')).pending, 1)
+  const hold = (await call(inbox + '/messages?kind=hold&uid=825')).items[0]
+  await post(inbox + '/review/' + hold.id, { scope: 0, revision: hold.revision, action: 'spam' })
+})
 test('AI 连接、双向翻译和加密密钥', async () => {
   const state = await call(base + '/ai')
   const config = { ...state.config, translation: true, moderation: true }
@@ -428,6 +458,26 @@ test('AI 连接、双向翻译和加密密钥', async () => {
   await post(inbox + '/reply/16', { scope: 0, text: 'Test' })
   assert.equal(calls.at(-1).text, '你好')
   await put(base + '/ai', { config: state.config, clear_key: true, revision: 1 })
+})
+
+test('自定义 AI 地址支持测试、保存和实际翻译，切换地址不能复用密钥', async () => {
+  const path = base + '/ai'
+  const state = await call(path)
+  const data = {
+    config: { ...state.config, translation: true, base_url: 'https://ai.gateway.com/v1/chat/completions/' },
+    revision: state.revision, api_key: 'test-only',
+  }
+  for (const base_url of ['http://ai.gateway.com', 'https://localhost', 'https://127.0.0.1',
+    'https://[::1]', 'https://key@ai.gateway.com', 'https://ai.gateway.com/v1?key=x'])
+    await post(path + '/test', { ...data, config: { ...data.config, base_url } }, 422)
+  await post(path + '/test', data)
+  const saved = await put(path, data)
+  assert.equal(saved.config.base_url, 'https://ai.gateway.com/v1')
+  assert.equal(saved.warning, null)
+  await incoming(16, 'Hello again')
+  assert.equal((await call(inbox + '/messages?uid=16')).items[0].translation, '你好')
+  await post(path + '/test', { revision: saved.revision, config: state.config }, 422)
+  await put(path, { revision: saved.revision, config: state.config, clear_key: true })
 })
 
 test('按标签广播并读取进度', async () => {
@@ -578,8 +628,13 @@ test('切换话题群、候选群、群回复、模板、编辑、权限与反�
   assert.ok(thread)
   const group = (text) => message(981, text, { chat, message_thread_id: thread })
   const reply = group('收到')
+  const waiting = await call(inbox + '/sync?scope=' + chat.id)
   await deliver(reply)
   assert.equal(calls.at(-1).chat_id, 12)
+  const answered = await call(inbox + '/sync?pending=true&scope=' + chat.id + '&since=' + waiting.version)
+  assert.equal(answered.pending, waiting.pending - 1)
+  assert.equal(answered.pending, (await call(base + '/stats')).pending)
+  assert.deepEqual(answered.page.items.slice(0, 2).map(r => r.body), ['收到', '群消息'])
   await hook({ update_id: ++seq, edited_message: { ...reply, text: '更正' } })
   assert.equal(calls.at(-1).method, 'editMessageText')
   await hook({

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useWorkspace } from '../stores/workspace'
 import InboxVisitor from './InboxVisitor.vue'
-import { ArrowLeft, PanelRight, Inbox, Image, Link, RefreshCw, Search, Send, ShieldCheck } from 'lucide-vue-next'
+import { ArrowLeft, PanelRight, CheckCheck, Inbox, Image, Link, RefreshCw, Search, Send, ShieldCheck } from 'lucide-vue-next'
 import { api, loadPhoto } from '../api/client'
 import { useFeedback } from '../composables/feedback'
 import type { Bot } from '../types'
@@ -37,6 +37,7 @@ interface Page {
   more: boolean
   scope: number
   holds: number
+  pending?: number
 }
 const props = defineProps<{ bot: Bot }>()
 const base = '/api/bots/' + props.bot.id + '/inbox'
@@ -65,6 +66,7 @@ const kinds: Record<string, string> = {
 }
 const mode = ref('all')
 const route = useRoute()
+const pendingCount = ref(0)
 const pending = ref(route.query.pending === '1')
 const work = useWorkspace()
 const profile = ref(false)
@@ -156,6 +158,9 @@ function visibility() {
   if (!busy.value && !loading.value) void refresh(false, true)
   else schedule()
 }
+function focusInbox() {
+  if (pendingCount.value && !loading.value && !busy.value) visibility()
+}
 let delay: ReturnType<typeof setTimeout>
 let generation = 0
 let unloaded = false
@@ -185,6 +190,8 @@ async function refresh(append = false, silent = false) {
       const result = await api<Sync>(base + '/sync?' + params)
       if (unloaded || turn !== generation) return
       if (result.unchanged) {
+        const stats = work.bots.find(bot => bot.id === props.bot.id)?.stats
+        if (stats) stats.pending = pendingCount.value
         interval = Math.min(30000, interval * 2)
         failure.value = ''
         return
@@ -196,8 +203,7 @@ async function refresh(append = false, silent = false) {
       }
       contacts = result.contacts
       page = result.page
-      const stats = work.bots.find(bot => bot.id === props.bot.id)?.stats
-      if (stats) stats.pending = result.pending
+      contacts.pending = result.pending
     } else {
       ;[contacts, page] = await Promise.all([
         api<Page>(base + '?' + list),
@@ -206,6 +212,11 @@ async function refresh(append = false, silent = false) {
     }
     if (unloaded || turn !== generation) return
     if (contacts.scope !== scope || page.scope !== scope) throw new Error('收件方式已更改，请刷新页面')
+    const stats = work.bots.find(bot => bot.id === props.bot.id)?.stats
+    if (contacts.pending !== undefined) {
+      pendingCount.value = contacts.pending
+      if (stats) stats.pending = contacts.pending
+    }
     people.value = contacts.items
     more.value = contacts.more
     holds.value = contacts.holds
@@ -239,6 +250,13 @@ async function refresh(append = false, silent = false) {
       schedule()
     }
   }
+}
+function markAllRead() {
+  return run(async () => {
+    await api(base + '/read-all', 'POST', { scope })
+    offset.value = 0
+    await refresh()
+  }, '当前收件箱已全部标为已读')
 }
 function visitorUpdated(banned?: boolean) {
   if (banned !== undefined) {
@@ -340,12 +358,14 @@ onMounted(() => {
     void api<Page>(base + '?uid=' + visitor).then(page => change('all', page.items[0])).catch(() => refresh())
   } else void refresh()
   void loadTemplates()
-  if (cloudflare) document.addEventListener('visibilitychange', visibility)
+  document.addEventListener('visibilitychange', visibility)
+  window.addEventListener('focus', focusInbox)
 })
 onUnmounted(() => {
   unloaded = true
   clearTimeout(timer)
-  if (cloudflare) document.removeEventListener('visibilitychange', visibility)
+  document.removeEventListener('visibilitychange', visibility)
+  window.removeEventListener('focus', focusInbox)
   clearTimeout(delay)
   releaseImage()
 })
@@ -391,6 +411,11 @@ onUnmounted(() => {
               @click="change(m.id)"
             >
               <component :is="m.icon" :size="13" />{{ m.name }}
+            </button>
+            <button type="button" class="ml-auto inline-flex items-center gap-1 disabled:opacity-50"
+              :disabled="busy || loading || !pendingCount" @click="markAllRead"
+              title="标记当前收件箱全部待回复会话，包括筛选外的会话，保留聊天记录">
+              <CheckCheck :size="14" />全部已读
             </button>
           </div>
         </div>

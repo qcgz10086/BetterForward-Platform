@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from platform_app.ai import AIConfig, assistant, load_ai, query, service_urls
+from platform_app.ai import AIConfig, assistant, load_ai, query, service_urls, service_enabled
 from platform_app.db import connection
 from platform_app.deps import get_owned_bot
 from platform_app.security import decrypt_bot_token, encrypt_bot_token
@@ -26,7 +26,7 @@ def public(config, key, revision):
     warning = None
     if config is None:
         warning = '原 AI 设置无法读取，已暂停 AI 处理。请重新选择服务并填写密钥，或关闭两项功能后移除密钥。'
-    elif config.base_url not in urls and (key or config.translation or config.moderation):
+    elif not service_enabled(config) and (key or config.translation or config.moderation):
         warning = '原 AI 服务已停用。请选择其他服务并填写新密钥，或关闭两项功能后移除密钥。'
     elif config.translation or config.moderation:
         if assistant(config, key) is None:
@@ -39,12 +39,14 @@ def resolve(bot_id, body):
     previous, key, revision = load_ai(bot_id)
     if body.revision != revision:
         raise HTTPException(409, 'AI 设置已变更，请重新读取后再保存')
-    same_service = previous is not None and previous.base_url == body.config.base_url
+    url = body.config.base_url.rstrip('/').removesuffix('/chat/completions')
+    body.config = body.config.model_copy(update={'base_url': url, 'custom': url not in service_urls()})
+    same_service = previous is not None and previous.base_url == url
     removing = body.clear_key and not body.config.translation and not body.config.moderation
-    if body.config.base_url not in service_urls() and not (same_service and removing):
-        raise HTTPException(422, '请选择可用的 AI 服务地址')
+    if not service_enabled(body.config) and not (same_service and removing):
+        raise HTTPException(422, '请填写公网 HTTPS 服务根地址，不能包含凭据、查询参数或片段')
     secret = body.api_key.get_secret_value().strip() if body.api_key else ''
-    if body.clear_key or not same_service:
+    if body.clear_key or not same_service or not service_enabled(previous):
         key = None
     if secret:
         if body.clear_key or len(secret) > 1024 or not secret.isascii() or not secret.isprintable() or ' ' in secret:

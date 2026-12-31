@@ -93,16 +93,40 @@ def conversations(request: Request, pending: bool = False, q: str = Query('', ma
     with tenant_db(manager, bot['id']) as db:
         scope = manager.row(bot['id'])['group_id'] or 0
         rows = db.execute('''WITH latest AS (
-            ''' + LATEST_CONVERSATIONS + ''')
+            ''' + LATEST_CONVERSATIONS + '''), page AS (
             SELECT ''' + FIELDS + ''',l.pending,t.note,b.user_id IS NOT NULL banned ''' + JOIN + '''
             JOIN latest l ON l.last_id=m.id
             LEFT JOIN topics t ON t.id=(SELECT min(id) FROM topics WHERE user_id=m.uid)
             LEFT JOIN blocked_users b ON b.user_id=m.uid
             WHERE (?=0 OR l.pending) AND (instr(lower(coalesce(p.name,'')||' '||coalesce(p.username,'')||' '||
                 m.uid||' '||coalesce(t.note,'')||' '||coalesce(v.nickname,'')),lower(?))>0)
-            ORDER BY m.id DESC LIMIT 41 OFFSET ?''', (scope, pending, q, offset)).fetchall()
+            ORDER BY m.id DESC LIMIT 41 OFFSET ?)
+            SELECT page.*, totals.total_pending FROM (SELECT coalesce(sum(pending),0) total_pending FROM latest) totals
+            LEFT JOIN page ON 1 ORDER BY page.id DESC''', (scope, pending, q, offset)).fetchall()
+        total = rows[0]['total_pending']
+        items = [event(r) for r in rows[:40] if r['id'] is not None]
+        for item in items:
+            del item['total_pending']
         holds = db.execute("SELECT count(*) FROM desk_messages WHERE scope=? AND origin='hold'", (scope,)).fetchone()[0]
-        return {'items': [event(r) for r in rows[:40]], 'more': len(rows)>40, 'scope': scope, 'holds': holds}
+        return {'items': items, 'more': len(rows)>40, 'scope': scope, 'holds': holds, 'pending': total}
+
+
+class ReadAll(BaseModel):
+    scope: int = Field(strict=True)
+
+
+@router.post(BASE + '/read-all')
+def mark_read(body: ReadAll, request: Request, bot=Depends(get_owned_bot)):
+    manager = request.app.state.manager
+    with tenant_db(manager, bot['id']) as db:
+        if body.scope != (manager.row(bot['id'])['group_id'] or 0):
+            raise HTTPException(409, '收件方式已更改，请刷新页面')
+        # 在每个待回复会话的最后一条来信上记录已读位置，不新增聊天记录。
+        result = db.execute('''UPDATE desk_messages SET replied_through=id WHERE id IN (
+            SELECT max(id) FROM desk_messages WHERE scope=? AND origin='in'
+            AND uid IN (SELECT uid FROM (''' + LATEST_CONVERSATIONS + ''') WHERE pending)
+            GROUP BY uid)''', (body.scope, body.scope))
+        return {'marked': result.rowcount}
 
 
 @router.get(BASE + '/messages')

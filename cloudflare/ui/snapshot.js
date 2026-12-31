@@ -129,7 +129,9 @@ export function convertTables(db, { meta, words }) {
     }
   }
   const events = rows('desk_messages').map((r) => {
-    visitor(r.uid, r.scope)
+    const person = visitor(r.uid, r.scope)
+    if (r.origin === 'in' && r.replied_through === r.id)
+      person.answered = Math.max(person.answered || 0, r.id)
     const [target, ...parts] = mapping.get([r.scope, r.uid, r.origin, r.mid].join(':')) || []
     const group_mid = r.origin === 'group' ? r.mid : target
     const mid = r.origin === 'group' ? target : r.mid

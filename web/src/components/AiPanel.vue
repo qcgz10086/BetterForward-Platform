@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { Sparkles, Zap, Languages, ShieldCheck, Save } from 'lucide-vue-next'
 import { api } from '../api/client'
 import { useFeedback } from '../composables/feedback'
+import LocalFilterPanel from './LocalFilterPanel.vue'
 
 interface AiSettings {
   base_url: string
@@ -65,16 +66,25 @@ function apply(snapshot: Snapshot) {
 function load() {
   return run(async () => apply(await api<Snapshot>(path)))
 }
-function changeService() {
-  if (!form.value || !saved.value) return
-  form.value.model = sameService.value ? saved.value.config.model : models[form.value.base_url] || ''
+const presets = ['OpenAI', 'DeepSeek', 'OpenRouter']
+function editAddress(value: string) {
+  if (!form.value || value === form.value.base_url) return
+  form.value.base_url = value
   key.value = ''
   clearKey.value = false
+}
+function usePreset(url: string) {
+  if (!form.value || !saved.value) return
+  editAddress(url)
+  form.value.model = sameService.value ? saved.value.config.model : models[url] || ''
 }
 function submit(test: boolean) {
   return run(
     async () => {
       if (!form.value || !saved.value) return
+      const address = form.value.base_url.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '')
+      if (!address.startsWith('https://')) throw new Error('请填写 HTTPS 服务根地址')
+      form.value.base_url = address
       if ((test || form.value.moderation || form.value.translation) && !canReuse.value && !key.value.trim()) {
         throw new Error('请填写当前服务的 API 密钥')
       }
@@ -94,6 +104,7 @@ onMounted(load)
 </script>
 
 <template>
+  <LocalFilterPanel :bot-id="botId" class="mb-5" />
   <form class="stack" @submit.prevent="submit(false)">
     <div v-if="error" class="notice error row wrap" role="alert">
       {{ error }} <button type="button" class="btn small" :disabled="busy" @click="load">重新读取</button>
@@ -113,15 +124,19 @@ onMounted(load)
           </button>
         </div>
         <div class="form-grid">
-          <label class="field"
-            >服务地址
-            <select v-model="form.base_url" required @change="changeService">
-              <option v-if="!saved.urls.includes(form.base_url)" :value="form.base_url" disabled>
-                原服务已停用，请重新选择
-              </option>
-              <option v-for="url in saved.urls" :key="url" :value="url">{{ url }}</option>
-            </select>
-          </label>
+          <div class="field full">
+            <label for="ai-base-url">服务地址</label>
+            <input id="ai-base-url" type="url" required maxlength="2048" spellcheck="false"
+              placeholder="https://api.example.com/v1" :value="form.base_url"
+              @input="editAddress(($event.target as HTMLInputElement).value)" />
+            <div class="row wrap gap-sm">
+              <span class="muted text-xs">快速填入</span>
+              <button v-for="(url, index) in saved.urls" :key="url" type="button"
+                class="btn small preset" :aria-pressed="form.base_url === url"
+                :title="url" @click="usePreset(url)">{{ presets[index] || url }}</button>
+            </div>
+            <small>可直接输入兼容 OpenAI 的公网 HTTPS 根地址。系统会自动追加 /chat/completions。</small>
+          </div>
           <label class="field"
             >模型名称
             <input v-model.trim="form.model" required maxlength="150" placeholder="填写服务商提供的模型 ID" />
@@ -195,6 +210,17 @@ onMounted(load)
 </template>
 
 <style scoped>
+.preset {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.preset[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+
 .ai-fields {
   min-width: 0;
   margin: 0;

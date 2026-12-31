@@ -1,6 +1,8 @@
 """Per-bot moderation and translation via Chat Completions."""
 
 import asyncio
+import ipaddress
+import socket
 from dataclasses import dataclass, field
 import json
 import logging
@@ -24,7 +26,7 @@ LANGUAGE = r'^[a-zA-Z]{2,3}(-[a-zA-Z]{2,4})?$'
 
 
 def service_urls():
-    """Only the host operator can add request destinations."""
+    """Built-in and operator-supplied presets."""
     urls = [DEFAULT_BASE, 'https://api.deepseek.com/v1', 'https://openrouter.ai/api/v1']
     for value in os.getenv('AI_BASE_URLS', '').split(','):
         url = value.strip().rstrip('/')
@@ -39,9 +41,35 @@ def service_urls():
     return urls
 
 
+def custom_service(url):
+    if len(url) > 2048 or re.search(r'[\s\\?#\x00-\x1f\x7f]', url):
+        return False
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ''
+        return (parsed.scheme == 'https' and parsed.username is None and parsed.port != 0
+                and bool(re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+', host))
+                and host.split('.')[-1] not in {'localhost', 'local', 'internal', 'invalid', 'test', 'example', 'arpa', 'lan'})
+    except ValueError:
+        return False
+
+
+async def public_endpoint(url):
+    target = httpx.URL(url)
+    addresses = await asyncio.get_running_loop().getaddrinfo(
+        target.host, target.port or 443, type=socket.SOCK_STREAM)
+    for family, _, _, _, address in addresses:
+        ip = ipaddress.ip_address(address[0])
+        if ip.is_global and not ip.is_multicast and not ip.is_reserved:
+            # 连接已检查的公网 IP，保留原域名用于 TLS 证书校验和虚拟主机路由。
+            return target.copy_with(host=str(ip)), target.netloc.decode('ascii'), target.host
+    raise ValueError('AI service must resolve to a public address')
+
+
 class AIConfig(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True, frozen=True, strict=True)
     base_url: str = DEFAULT_BASE
+    custom: bool = False
     model: str = Field(default='gpt-4o-mini', min_length=1, max_length=150, pattern=r'^[!-~]+$')
     moderation: bool = False
     threshold: int = Field(default=90, ge=1, le=100)
@@ -60,9 +88,20 @@ class Prediction(BaseModel):
 async def _completion(url, key, payload):
     # HTTPX's read timeout restarts on every chunk. Bound the whole exchange too.
     async with asyncio.timeout(REQUEST_SECONDS):
-        async with AsyncClient(timeout=httpx.Timeout(REQUEST_SECONDS, connect=3), follow_redirects=False) as client:
-            headers = {'Authorization': 'Bearer ' + key, 'Accept-Encoding': 'identity'}
-            async with client.stream('POST', url, headers=headers, json=payload) as response:
+        headers = {'Authorization': 'Bearer ' + key, 'Accept-Encoding': 'identity'}
+        extensions = {}
+        base = url.removesuffix('/chat/completions')
+        preset = base in service_urls()
+        if not preset:
+            if not custom_service(base):
+                raise ValueError('Invalid AI endpoint')
+            try:
+                url, headers['Host'], extensions['sni_hostname'] = await public_endpoint(url)
+            except OSError as exc:
+                raise ValueError('AI service DNS lookup failed') from exc
+        async with AsyncClient(timeout=httpx.Timeout(REQUEST_SECONDS, connect=3),
+                               follow_redirects=False, trust_env=preset) as client:
+            async with client.stream('POST', url, headers=headers, json=payload, extensions=extensions) as response:
                 response.raise_for_status()
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
@@ -176,10 +215,14 @@ def load_ai(bot_id):
     return config, row['encrypted_key'], revision
 
 
+def service_enabled(config):
+    return config.base_url in service_urls() or (config.custom and custom_service(config.base_url))
+
+
 def assistant(config, encrypted_key):
     if not config or not (config.moderation or config.translation):
         return None
-    if config.base_url not in service_urls() or not encrypted_key:
+    if not encrypted_key or not service_enabled(config):
         return None
     try:
         key = decrypt_bot_token(encrypted_key)

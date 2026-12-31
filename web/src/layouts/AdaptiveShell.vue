@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, watch } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { useWorkspace } from '../stores/workspace'
 import { Users, Ticket, Settings } from 'lucide-vue-next'
 import { useRoute } from 'vue-router'
@@ -24,7 +24,22 @@ watch(
   },
   { immediate: true },
 )
-onUnmounted(workspace.clear)
+function refreshBadges() {
+  if (!auth.user || document.hidden || workspace.busy || !workspace.pending) return
+  // 收件箱已单独同步当前机器人，切回控制台时只补查其他待回复数量。
+  const inbox = route.name === 'bot-detail' && (!route.query.tab || route.query.tab === 'inbox')
+  const current = inbox ? Number(route.params.id) : undefined
+  if (workspace.bots.some(bot => bot.id !== current && bot.stats?.pending)) void workspace.reload()
+}
+onMounted(() => {
+  document.addEventListener('visibilitychange', refreshBadges)
+  window.addEventListener('focus', refreshBadges)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', refreshBadges)
+  window.removeEventListener('focus', refreshBadges)
+  workspace.clear()
+})
 </script>
 <template>
   <slot v-if="route.path === '/login'" />

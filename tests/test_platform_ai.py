@@ -216,7 +216,34 @@ def test_same_language_no_duplicate_and_edits_refresh_translation(api, hosted, p
     assert edits[1]['chat_id'] == 123 and '🌐 Confirmed' in edits[1]['text']
 
 
-def test_custom_provider_is_operator_controlled_and_errors_are_sanitized(api, hosted, provider, monkeypatch):
+def test_custom_endpoint_test_save_and_use(api, hosted, provider, monkeypatch):
+    bot, _, _ = hosted
+    path = f"/api/bots/{bot['id']}/ai"
+    calls, answers = provider
+    answers.extend([{'score': 1}, {'score': 2}])
+    address = '93.184.216.34'
+
+    async def lookup(self, host, port, **kwargs):
+        assert (host, port) == ('ai.gateway.com', 8443)
+        return [(2, 1, 6, '', (address, port))]
+
+    monkeypatch.setattr(asyncio.BaseEventLoop, 'getaddrinfo', lookup)
+    url = 'https://ai.gateway.com:8443/v1'
+    body = settings(base_url=url + '/chat/completions/', moderation=True)
+    api.post(path + '/test', json=body).raise_for_status()
+    saved = api.put(path, json=body).raise_for_status().json()
+    assert saved['config']['base_url'] == url and not saved['warning']
+    deliver(api, bot, inbound(10, 'hello'))
+    assert len(calls) == 2
+    assert calls[0][0] == 'https://93.184.216.34:8443/v1/chat/completions'
+    assert calls[0][1]['headers']['host'] == 'ai.gateway.com:8443'
+    assert api.post(path + '/test', json={'revision': 1, 'config': {}}).status_code == 422
+    address = '127.0.0.1'
+    assert api.post(path + '/test', json={'revision': 1, 'config': saved['config']}).status_code == 502
+    assert len(calls) == 2
+
+
+def test_operator_preset_and_sanitized_errors(api, hosted, provider, monkeypatch):
     bot, _, _sent = hosted
     path = f"/api/bots/{bot['id']}/ai"
     url = 'https://ai.example/v1'

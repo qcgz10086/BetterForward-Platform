@@ -220,6 +220,19 @@ export async function inbox(c, action, id) {
     notFound()
   }
   check(method === 'POST')
+  if (action === 'read-all') {
+    check(b.scope === scope(bot), '收件方式已更改，请刷新页面', 409)
+    const [, count] = await db.batch([
+      db.prepare(
+        `UPDATE visitors SET answered=incoming WHERE bot=? AND scope=? AND banned=0 AND incoming>answered
+         AND EXISTS (SELECT 1 FROM bots WHERE id=? AND coalesce(group_id,0)=?)`,
+        ...args, ...args,
+      ),
+      // 只统计访客行，排除触发器对侧栏计数的更新。
+      db.prepare('SELECT changes() AS marked'),
+    ])
+    return count.results[0]
+  }
   current(bot, Number(b.scope))
   if (action === 'review') {
     const row = await db.one(
