@@ -1435,8 +1435,10 @@ class AdminHandler:
                                               callback_data=json.dumps({"action": "add_spam_keyword"})))
         markup.add(types.InlineKeyboardButton("📋" + _("View Keywords"),
                                               callback_data=json.dumps({"action": "view_spam_keywords"})))
-        markup.add(types.InlineKeyboardButton("🔄" + _("Reset Spam Topic"),
-                                              callback_data=json.dumps({"action": "reset_spam_topic"})))
+        hosted = getattr(self.bot_instance, "mode", None) == "webhook"
+        if not hosted:
+            markup.add(types.InlineKeyboardButton("🔄" + _("Reset Spam Topic"),
+                                                  callback_data=json.dumps({"action": "reset_spam_topic"})))
         markup.add(types.InlineKeyboardButton("⬅️" + _("Back"),
                                               callback_data=json.dumps({"action": "menu"})))
 
@@ -1449,8 +1451,11 @@ class AdminHandler:
 
         text = _("Spam Keywords Management") + "\n\n"
         text += _("Total keywords: {}").format(keyword_count) + "\n"
-        text += _("Spam Topic ID: {}").format(spam_topic_id if spam_topic_id else _("Not set")) + "\n\n"
-        text += _("Messages containing these keywords will be forwarded to the spam topic silently.")
+        if hosted:
+            text += "命中广告的消息仅进入面板拦截箱。"
+        else:
+            text += _("Spam Topic ID: {}").format(spam_topic_id if spam_topic_id else _("Not set")) + "\n\n"
+            text += _("Messages containing these keywords will be forwarded to the spam topic silently.")
 
         self.bot.send_message(text=text,
                               chat_id=message.chat.id,
@@ -1873,6 +1878,8 @@ class AdminHandler:
     # Spam Topic Management
     def reset_spam_topic(self, message: Message):
         """Reset spam topic."""
+        if getattr(self.bot_instance, "mode", None) == "webhook":
+            return self.bot.send_message(self.group_id, "请到面板拦截箱审核消息。")
         if not self.bot_instance:
             self.bot.send_message(self.group_id, _("Bot instance not available"))
             return
@@ -1896,6 +1903,8 @@ class AdminHandler:
 
     def confirm_reset_spam_topic(self, message: Message):
         """Confirm and execute spam topic reset."""
+        if getattr(self.bot_instance, "mode", None) == "webhook":
+            return self.bot.send_message(self.group_id, "请到面板拦截箱审核消息。")
         if not self.bot_instance:
             self.bot.edit_message_text(_("Bot instance not available"),
                                        message.chat.id, message.message_id)

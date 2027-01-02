@@ -1,7 +1,6 @@
 import { check, keys, random, json } from './common.js'
 import { settings, visitors } from './settings.js'
 import { broadcast } from './jobs.js'
-import { manage } from './telegram.js'
 
 const titles = {
   zh_CN: [
@@ -130,7 +129,7 @@ export async function menu(c, m, callback, command) {
         lang[0] +
           ' · @' +
           bot.username +
-          '\n/info /stats /ban /unban /verify /terminate /refresh\n/setnote /getnote /r /delete /allow /disallow /permissions /resetpermissions',
+          '\n/info /stats /ban [访客 ID] /unban [访客 ID] /verify /terminate /refresh\n/setnote /getnote /r /delete /allow /disallow /permissions /resetpermissions',
         [...rows(sections.map((s, i) => button(lang[i + 1], s))), [web('Web', 'inbox')]],
       )
     }
@@ -169,7 +168,7 @@ export async function menu(c, m, callback, command) {
           sticker: { mode: 'match', file_id: m.sticker.file_id, file_unique_id: m.sticker.file_unique_id },
         })
       }
-      if (kind === 'reset') await manage(context({}, 'POST'), 'reset-spam-topic')
+      if (kind === 'reset') return ask('请到面板拦截箱审核消息。', [back])
       return ask(lang[16], [back])
     }
     const [name, value, extra, revision] = action.split(':')
@@ -185,7 +184,7 @@ export async function menu(c, m, callback, command) {
           broadcast: '请输入广播正文，下一步确认发送。',
         }[value] || '请输入新内容，发送 /cancel 取消。',
       )
-    if (name === 'reset') return pending('reset', '确认重建垃圾消息话题？', {})
+    if (name === 'reset') return ask('请到面板拦截箱审核消息。', [back])
     if (name === 'toggle') {
       const flip = (x) => (x === 'enable' ? 'disable' : 'enable')
       if (value === 'blocked')
@@ -250,7 +249,6 @@ export async function menu(c, m, callback, command) {
           ),
         ])
       if (items.length > (page + 1) * 10) buttons.push([button('→', name + ':' + (page + 1))])
-      if (name === 'spam-keywords') buttons.push([button('重建垃圾话题', 'reset')])
       return ask(lang[sections.indexOf(name) + 1], [
         [
           button(lang[18], 'input:' + name),

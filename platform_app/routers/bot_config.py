@@ -183,15 +183,8 @@ def save_general(body: dict, request: Request, bot=Depends(get_owned_bot)):
 
 
 @router.post("/reset-spam-topic")
-def reset_spam_topic(request: Request, bot=Depends(get_owned_bot)):
-    with tenant(request.app.state.manager, bot["id"]) as (_, __, instance):
-        if not instance:
-            raise HTTPException(409, "Start the bot before resetting the spam topic")
-        if not instance.group_id:
-            raise HTTPException(409, '仅面板模式没有垃圾话题')
-        if not instance.reset_spam_topic():
-            raise HTTPException(502, "Telegram could not create the spam topic")
-    return {"ok": True}
+def reset_spam_topic(bot=Depends(get_owned_bot)):
+    raise HTTPException(410, "拦截消息仅保存在面板拦截箱，无需重建群话题。")
 
 
 class StickerSettings(BaseModel):

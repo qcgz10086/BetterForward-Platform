@@ -1,4 +1,5 @@
 """End-to-end inbox flows with Telegram and provider transports replaced."""
+from contextlib import closing
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -103,6 +104,7 @@ def test_group_reply_and_edit_release(api, hosted, monkeypatch):
     deliver(api, bot, inbound(10, 'hello'))
     deliver(api, bot, {'update_id':11,'edited_message':inbound(10,'https://example.org/')['message']})
     assert items(api)[0]['body']=='hello'
+    assert sent == [(bot['group_id'], 'hello')] and not edits
     row = items(api, kind='hold')[0]
     assert review(api,row,scope=bot['group_id']).status_code == 200
     assert edits and items(api,kind='links')[0]['body']=='https://example.org/'
@@ -136,7 +138,7 @@ def test_failed_release_stays_in_queue(api, hosted, monkeypatch):
     deliver(api, bot, inbound(10, 'https://example.org'))
     row = items(api, kind='hold')[0]
     api.post(BASE+'/auto-responses', json={'key': 'https://example.org', 'value': '欢迎'}).raise_for_status()
-    sent.clear()
+    assert not sent
 
     def fail(*args, **kwargs):
         raise make_api_error('Unable to deliver to topic', 400)
@@ -384,6 +386,81 @@ def test_feedback_can_be_corrected_after_release(api, panel):
     review(api, accepted, 'spam').raise_for_status()
     with closing(engine.database.get_connection()) as db:
         assert db.execute('SELECT message,label FROM desk_feedback').fetchall() == [(accepted['id'], 1)]
+
+
+def test_hosted_local_first_and_translation_only(api, hosted, provider):
+    bot, engine, sent = hosted
+    configure(api, local_ml=True, normalize=True, first_link=True)
+    ai = BASE + '/ai'
+    api.put(ai, json=settings(moderation=True, threshold=90)).raise_for_status()
+    calls, answers = provider
+    deliver(api, bot, inbound(10, '麻烦帮我查询订单'))
+    assert not calls
+    assert sent == [(bot['group_id'], '麻烦帮我查询订单')]
+    deliver(api, bot, inbound(11, '免费领取红包点击链接加群'))
+    assert not calls and len(sent) == 1
+    assert '朴素贝叶斯' in items(api, kind='hold')[0]['reason']
+    answers.extend([{'score': 94}, {'score': 98}, {'score': 97}])
+    deliver(api, bot, inbound(12, '未知'))
+    deliver(api, bot, inbound(13, '麻烦帮我查询订单 星空山川银河极光'))
+    link = inbound(14, '麻烦帮我查询订单')
+    link['message']['entities'] = [dict(type='text_link', offset=0, length=2, url='https://example.org')]
+    deliver(api, bot, link)
+    assert len(calls) == 3 and len(sent) == 1 and len(items(api, kind='hold')) == 4
+    api.put(ai, json={'revision': 1, 'config': {'moderation': True, 'translation': True}}).raise_for_status()
+    answers.append({'language': 'en', 'translation': '我的订单在哪'})
+    deliver(api, bot, inbound(15, 'where is my order'))
+    assert len(calls) == 4 and 'score:' not in calls[-1][1]['json']['messages'][0]['content']
+    assert '我的订单在哪' in sent[-1][1]
+    deliver(api, bot, inbound(16, '免费领取红包点击链接加群'))
+    assert len(calls) == 4 and len(sent) == 2
+
+
+@pytest.mark.parametrize('anonymous', [False, True])
+def test_hosted_group_moderation(api, hosted, monkeypatch, anonymous):
+    bot, engine, sent = hosted
+    group = bot['group_id']
+    def command(n, text, topic=456, sender=None, ref=None):
+        update = group_message(bot, n, text, topic)
+        if anonymous or sender:
+            update['message'].update(sender_chat={'id': sender or group, 'type': 'supergroup'},
+                                     **{'from': dict(id=1087968824, first_name='Group', is_bot=True)})
+        if ref:
+            update['message']['reply_to_message'] = group_message(bot, ref, 'visitor')['message']
+        deliver(api, bot, update)
+
+    def blocked():
+        with closing(engine.database.get_connection()) as db:
+            return db.execute('SELECT user_id FROM blocked_users').fetchall()
+
+    monkeypatch.setattr('src.handlers.command_handler.close_forum_topic', lambda **kw: True)
+    monkeypatch.setattr('src.handlers.command_handler.reopen_forum_topic', lambda **kw: True)
+    if anonymous:
+        monkeypatch.setattr(engine.bot, 'get_chat_member', lambda *a: SimpleNamespace(status='member'))
+    deliver(api, bot, inbound(10, 'before'))
+    command(11, '/ban')
+    assert blocked() == [(123,)] and '123' in sent[-1][1]
+    count = len(sent)
+    deliver(api, bot, inbound(12, 'blocked'))
+    assert not any(chat == group for chat, _ in sent[count:])
+    command(13, '/unban')
+    assert not blocked()
+    command(14, '/ban 222')
+    assert not blocked() and '不一致' in sent[-1][1]
+    command(15, '/ban@other_bot')
+    command(16, '/ban', sender=-9090)
+    assert not blocked()
+    command(17, '/ban', None, ref=101)
+    assert blocked() == [(123,)]
+    command(18, '/unban 123', None)
+    assert not blocked()
+    command(19, '/ban', None)
+    assert '访客 ID' in sent[-1][1]
+    command(20, '/ban@forward_test_bot 222', None)
+    assert blocked() == [(222,)]
+    monkeypatch.setattr(engine.bot, 'get_chat_member', lambda *a: SimpleNamespace(status='member'))
+    deliver(api, bot, group_message(bot, 21, '/ban', 456))
+    assert blocked() == [(222,)] and '管理员' in sent[-1][1]
 
 
 def test_missing_spam_topic_never_posts_to_general(api, hosted):

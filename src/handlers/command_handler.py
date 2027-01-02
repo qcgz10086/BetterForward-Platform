@@ -178,118 +178,109 @@ class CommandHandler:
                 if not self.captcha_manager.check_tguard_verification_status(user_id, db):
                     self.bot.send_message(user_id, _("Verification is pending or expired. Complete it and try again shortly."))
 
-    def ban_user(self, message: Message):
-        """Ban a user from sending messages."""
-        if message.chat.id != self.group_id or not self._is_group_admin(message.from_user.id):
-            return
-        if message.message_thread_id is None:
-            self.bot.send_message(self.group_id, _("This command is not available in the main chat."))
-            return
+    def _moderation_target(self, message, command):
+        """Resolve only trusted mappings from this group's database."""
+        if message.chat.id != self.group_id:
+            return None
+        text = (message.text or '').strip().split(maxsplit=1)
+        addressed = text[0].partition('@')[2] if text else ''
+        if addressed and addressed.lower() != self.bot.get_me().username.lower():
+            return None
+        thread = message.message_thread_id
 
+        def reject(reason):
+            self.bot.send_message(self.group_id, reason, message_thread_id=thread)
+
+        sender = getattr(message, 'sender_chat', None)
+        if sender:
+            if sender.id != self.group_id or getattr(message, 'is_automatic_forward', False):
+                return None
+        elif not message.from_user or getattr(message.from_user, 'is_bot', False):
+            return None
+        elif not self._is_group_admin(message.from_user.id):
+            return reject('未能确认管理员权限。仅群主或群管理员可以封禁或解除封禁。')
+
+        targets = set()
+        if len(text) == 2:
+            arg = text[1]
+            if not arg.isascii() or not arg.isdigit() or len(arg) > 16 or not 0 < int(arg) < 2**53:
+                return reject(f'请填写有效的数字访客 ID，例如 /{command} 123456')
+            targets.add(int(arg))
         with db_transaction(self.db_path) as db:
-            db_cursor = db.cursor()
-            # Get user_id from thread
-            db_cursor.execute("SELECT user_id FROM topics WHERE thread_id = ? LIMIT 1",
-                              (message.message_thread_id,))
-            row = db_cursor.fetchone()
-            if row is None:
-                self.bot.send_message(self.group_id, _("User not found"),
-                                      message_thread_id=message.message_thread_id)
-                return
-            user_id = row[0]
-            # Private message processing acquires this lock before any SQLite write.
-            with self.captcha_manager.user_lock(user_id):
-                db_cursor.execute("INSERT OR REPLACE INTO blocked_users (user_id) VALUES (?)", (user_id,))
-                self.captcha_manager.remove_user_verification(user_id, db)
-                db.commit()
+            if thread:
+                targets.update(row[0] for row in db.execute('SELECT user_id FROM topics WHERE thread_id=?', (thread,)))
+            ref = getattr(message, 'reply_to_message', None)
+            if ref and ref.chat.id == self.group_id:
+                targets.update(row[0] for row in db.execute(
+                    'SELECT t.user_id FROM messages m JOIN topics t ON t.thread_id=m.topic_id '
+                    'WHERE (m.in_group=0 AND m.forwarded_id=?) OR (m.in_group=1 AND m.received_id=?)',
+                    (ref.message_id, ref.message_id)))
+            if not targets:
+                return reject(f'请在访客话题中发送，引用已转发的消息，或使用 /{command} 访客 ID。')
+            if len(targets) != 1:
+                return reject('话题、引用或指定的访客 ID 不一致，未执行操作。')
+            uid = targets.pop()
+            topic = self._user_thread_id(db.cursor(), uid)
+            if not topic and not is_user_blocked(db, uid):
+                inbox = getattr(self.message_handler, 'inbox', None)
+                if not inbox or not db.execute('SELECT 1 FROM desk_people WHERE scope=? AND uid=?',
+                                               (self.group_id, uid)).fetchone():
+                    return reject(_('User not found'))
+            return uid, topic
 
-        # Send message with delete thread button
-        markup = types.InlineKeyboardMarkup()
-        markup.add(types.InlineKeyboardButton(
-            "🗑️ " + _("Delete This Thread"),
-            callback_data=json.dumps({"action": "delete_banned_thread", "thread_id": message.message_thread_id})
-        ))
+    def ban_user(self, message: Message):
+        target = self._moderation_target(message, 'ban')
+        if not target:
+            return
+        uid, topic = target
+        with self.captcha_manager.user_lock(uid), db_transaction(self.db_path) as db:
+            db.execute("INSERT OR IGNORE INTO blocked_users (user_id) VALUES (?)", (uid,))
+            self.captcha_manager.remove_user_verification(uid, db)
 
-        self.bot.send_message(self.group_id, _("User banned"),
-                              message_thread_id=message.message_thread_id,
-                              reply_markup=markup)
-        close_forum_topic(chat_id=self.group_id, message_thread_id=message.message_thread_id,
-                          token=self.bot.token)
+        markup = None
+        if topic and topic != 1 and topic == message.message_thread_id:
+            markup = types.InlineKeyboardMarkup()
+            markup.add(types.InlineKeyboardButton(
+                "🗑️ " + _("Delete This Thread"),
+                callback_data=json.dumps({"action": "delete_banned_thread", "thread_id": topic})
+            ))
+        self.bot.send_message(self.group_id, f"{_('User banned')} · {uid}",
+                              message_thread_id=message.message_thread_id, reply_markup=markup)
+        if markup:
+            try:
+                close_forum_topic(chat_id=self.group_id, message_thread_id=topic, token=self.bot.token)
+            except ApiTelegramException:
+                logger.warning('Cannot close topic %s after banning visitor', topic)
 
     def unban_user(self, message: Message, user_id: int = None, operator_id: int = None):
-        """Unban a user."""
-        actor_id = operator_id if operator_id is not None else message.from_user.id
-        if message.chat.id != self.group_id or not self._is_group_admin(actor_id):
-            return
-
         if user_id is None:
-            if self.check_valid_chat(message):
-                if len((msg_split := message.text.split(" "))) != 2:
-                    self.bot.reply_to(message, "Invalid command\n"
-                                               "Correct usage:```\n"
-                                               "/unban <user ID>```", parse_mode="Markdown")
-                    return
-                try:
-                    user_id = int(msg_split[1])
-                except ValueError:
-                    self.bot.reply_to(message, "Invalid command\n"
-                                               "Correct usage:```\n"
-                                               "/unban <user ID>```", parse_mode="Markdown")
-                    return
-
-        if user_id is None:
+            target = self._moderation_target(message, 'unban')
+            if not target:
+                return
+            user_id, topic = target
+        else:
+            # Menu callbacks must authenticate the operator, not the bot that sent the menu.
+            if message.chat.id != self.group_id or not operator_id or not self._is_group_admin(operator_id):
+                return
             with db_transaction(self.db_path) as db:
-                db_cursor = db.cursor()
-                # Get user_id from thread
-                db_cursor.execute("SELECT user_id FROM topics WHERE thread_id = ? LIMIT 1",
-                                  (message.message_thread_id,))
-                if (result := db_cursor.fetchone()) is not None:
-                    user_id = result[0]
-                    # Remove from blocked_users table
-                    db_cursor.execute("DELETE FROM blocked_users WHERE user_id = ?", (user_id,))
-                    db.commit()
-                else:
-                    self.bot.send_message(self.group_id, _("User not found"),
-                                          message_thread_id=message.message_thread_id)
-                    return
-            self.bot.send_message(self.group_id, _("User unbanned"),
-                                  message_thread_id=message.message_thread_id)
+                topic = self._user_thread_id(db.cursor(), user_id)
+
+        with self.captcha_manager.user_lock(user_id), db_transaction(self.db_path) as db:
+            db.execute("DELETE FROM blocked_users WHERE user_id = ?", (user_id,))
+        if topic and topic != 1:
             try:
-                reopen_forum_topic(chat_id=self.group_id, message_thread_id=message.message_thread_id,
-                                   token=self.bot.token)
+                reopen_forum_topic(chat_id=self.group_id, message_thread_id=topic, token=self.bot.token)
             except ApiTelegramException:
                 pass
-        else:
-            with db_transaction(self.db_path) as db:
-                db_cursor = db.cursor()
-                # Check if user exists in blocked_users table
-                db_cursor.execute("SELECT 1 FROM blocked_users WHERE user_id = ? LIMIT 1", (user_id,))
-                if db_cursor.fetchone() is None:
-                    self.bot.send_message(self.group_id, _("User not found"))
-                    return
 
-                # Remove from blocked_users table
-                db_cursor.execute("DELETE FROM blocked_users WHERE user_id = ?", (user_id,))
-                db.commit()
-
-                # Try to reopen thread if it exists
-                db_cursor.execute("SELECT thread_id FROM topics WHERE user_id = ? LIMIT 1", (user_id,))
-                thread_result = db_cursor.fetchone()
-                if thread_result is not None:
-                    try:
-                        reopen_forum_topic(chat_id=self.group_id, message_thread_id=thread_result[0],
-                                           token=self.bot.token)
-                    except ApiTelegramException:
-                        pass
-
+        if operator_id is not None:
             markup = types.InlineKeyboardMarkup()
             markup.add(types.InlineKeyboardButton("⬅️" + _("Back"),
                                                   callback_data=json.dumps({"action": "menu"})))
-            if message.from_user.id == self.bot.get_me().id:
-                self.bot.edit_message_text(_("User unbanned"), message.chat.id, message.message_id,
-                                           reply_markup=markup)
-            else:
-                self.bot.send_message(self.group_id, _("User unbanned"), reply_markup=markup)
+            self.bot.edit_message_text(_("User unbanned"), message.chat.id, message.message_id, reply_markup=markup)
+        else:
+            self.bot.send_message(self.group_id, f"{_('User unbanned')} · {user_id}",
+                                  message_thread_id=message.message_thread_id)
 
     def terminate_thread(self, thread_id=None, user_id=None):
         """Terminate and delete a thread."""

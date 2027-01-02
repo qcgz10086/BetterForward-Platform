@@ -163,7 +163,7 @@ onMounted(load)
           <div class="panel-heading">
             <div>
               <h2 class="row"><ShieldCheck :size="18" />智能防广告</h2>
-              <p>先检查本地垃圾词，再由模型评分。达到阈值的消息转入垃圾话题，保留访客账号。</p>
+              <p>先按本地规则过滤。开启本地机器学习后，明确正常的纯文本会跳过 AI 审核，只有拿不准的消息才交给 AI 评分。翻译独立生效。拦截消息仅进入面板拦截箱。</p>
             </div>
             <label class="check-field"><input v-model="form.moderation" type="checkbox" />启用防广告</label>
           </div>

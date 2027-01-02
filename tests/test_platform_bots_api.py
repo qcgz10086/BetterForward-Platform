@@ -198,7 +198,7 @@ def test_switch_group_restores_only_its_own_topics_and_messages(api, monkeypatch
     assert api.put(path, json={"group_id": -100002}).json()["status"] == "running"
     second = manager.instances[bot_id]
     assert second.cache.get("chat_123_threadid") is None
-    assert second.cache.get("spam_topic_id") == 100
+    assert second.cache.get("spam_topic_id") is None
     conn = second.database.get_connection()
     try:
         assert conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
@@ -207,7 +207,7 @@ def test_switch_group_restores_only_its_own_topics_and_messages(api, monkeypatch
     finally:
         conn.close()
     assert api.put(path, json={"group_id": bot["group_id"]}).json()["status"] == "running"
-    assert manager.instances[bot_id].cache.get("spam_topic_id") == 99
+    assert manager.instances[bot_id].cache.get("spam_topic_id") is None
     conn = manager.instances[bot_id].database.get_connection()
     try:
         assert conn.execute("SELECT user_id,thread_id,note FROM topics").fetchall() == [(123,456,"first")]
@@ -238,7 +238,7 @@ def test_invalid_captcha_and_failed_topic_reset_do_not_claim_success(api, monkey
     path = f"/api/bots/{bot['id']}"
     instance = api.app.state.manager.instances[bot["id"]]
     monkeypatch.setattr(instance, "reset_spam_topic", lambda: False)
-    assert api.post(path + "/reset-spam-topic").status_code == 502
+    assert api.post(path + "/reset-spam-topic").status_code == 410
     original = api.get(path + "/captcha").json()
     for body in ({"methods": ["qa"]}, {"methods": ["sticker"], "sticker": {"mode": "match"}},
                  {"methods": ["tguard"]}, {"qa": [{"question": "x", "answers": 5}]}):

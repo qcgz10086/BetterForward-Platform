@@ -43,42 +43,54 @@ SEEDS = [Counter(x for sample in samples for x in features(sample)) for samples 
 
 def score(db, scope, text):
     """Smoothed multinomial naive Bayes with a bounded per-inbox feedback window."""
+    pairs = features(text)
+    if len(pairs) < 3:
+        return None, False
     counts = [c.copy() for c in SEEDS]
     for label, sample in db.execute('SELECT label,substr(body,1,512) FROM desk_feedback '
                                     'WHERE scope=? ORDER BY id DESC LIMIT 200', (scope,)):
         counts[label].update(features(sample))
     vocab = counts[0].keys() | counts[1].keys()
-    observed = features(text) & vocab
+    observed = pairs & vocab
     if len(observed) < 3:
-        return 0
+        return None, False
     likelihood = []
     for c in counts:
         total = c.total() + len(vocab)*0.5
         likelihood.append(sum(math.log((c[f] + 0.5) / total) for f in observed))
-    return round(100 / (1 + math.exp(min(40, likelihood[0] - likelihood[1]))))
+    probability = math.floor(100 / (1 + math.exp(min(40, likelihood[0] - likelihood[1]))) + 0.5)
+    # A familiar prefix alone should not exempt the rest of a message from review.
+    confident_normal = probability <= 5 and len(observed) >= len(pairs) * 0.8 and len(text) <= 2048
+    return probability, confident_normal
 
 
 def detect(db, scope, message, config, keywords):
+    """Return a hold reason and whether AI moderation can be skipped."""
     text = message.text or message.caption or ''
     if config.normalize and text:
         match = keywords.match_normalized(text, normalize)
         if match:
-            return {'detector': '去混淆关键词', 'matched': match}
-    if config.first_link or config.observe_minutes:
+            return {'detector': '去混淆关键词', 'matched': match}, False
+    if config.first_link or config.observe_minutes or config.local_ml:
         uid = message.from_user.id
-        stats = db.execute('SELECT first_seen FROM user_stats WHERE user_id=?', (uid,)).fetchone()
-        first = db.execute("SELECT first_mid FROM desk_people WHERE scope=? AND uid=?", (scope, uid)).fetchone()
         has_link = bool(links(message))
         if config.normalize:
             cleaned = ''.join(c for c in unicodedata.normalize('NFKC', text) if unicodedata.category(c) != 'Cf')
             cleaned = re.sub(r'\s*([.:/])\s*', r'\1', cleaned)
             has_link |= bool(LINK.search(cleaned))
-        if config.first_link and (not stats or first and first[0] == message.message_id) and has_link:
-            return {'detector': '首条外链'}
-        if config.observe_minutes and (not stats or time.time() - stats[0] < config.observe_minutes*60):
-            if has_link or '@' in text or message.content_type != 'text' or getattr(message, 'forward_origin', None):
-                return {'detector': '新访客观察期'}
-    if config.local_ml and text:
-        probability = score(db, scope, text)
-        if probability >= config.ml_threshold:
-            return {'detector': '本地朴素贝叶斯', 'confidence': probability / 100}
+        needs_review = bool(has_link or '@' in text or message.content_type != 'text'
+                            or getattr(message, 'forward_origin', None))
+        if (config.first_link and has_link) or (config.observe_minutes and needs_review):
+            stats = db.execute('SELECT first_seen FROM user_stats WHERE user_id=?', (uid,)).fetchone()
+            if config.first_link and has_link:
+                first = db.execute('SELECT first_mid FROM desk_people WHERE scope=? AND uid=?', (scope, uid)).fetchone()
+                if not stats or first and first[0] == message.message_id:
+                    return {'detector': '首条外链'}, False
+            if config.observe_minutes and (not stats or time.time() - stats[0] < config.observe_minutes*60):
+                return {'detector': '新访客观察期'}, False
+        if config.local_ml and text:
+            probability, normal = score(db, scope, text)
+            if probability is not None and probability >= config.ml_threshold:
+                return {'detector': '本地朴素贝叶斯', 'confidence': probability / 100}, False
+            return None, normal and not needs_review
+    return None, False

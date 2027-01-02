@@ -54,7 +54,9 @@ const seedCounts = seeds.map((list) => {
   for (const sample of list) train(counts, sample)
   return counts
 })
-async function probability(c, v, text) {
+async function localVerdict(c, v, text, threshold) {
+  const features = pairs(text)
+  if (features.size < 3) return 'unknown'
   const counts = seedCounts.map((values) => new Map(values))
   for (const r of await c.db.all(
     'SELECT label,body FROM feedback WHERE bot=? AND scope=? ORDER BY event DESC LIMIT 200',
@@ -63,13 +65,17 @@ async function probability(c, v, text) {
   ))
     train(counts[r.label], r.body)
   const vocab = new Set([...counts[0].keys(), ...counts[1].keys()])
-  const seen = [...pairs(text)].filter((x) => vocab.has(x))
-  if (seen.length < 3) return 0
+  const seen = [...features].filter((x) => vocab.has(x))
+  if (seen.length < 3) return 'unknown'
   const score = counts.map((map) => {
     const total = [...map.values()].reduce((a, b) => a + b, 0) + vocab.size * 0.5
     return seen.reduce((value, k) => value + Math.log(((map.get(k) || 0) + 0.5) / total), 0)
   })
-  return Math.round(100 / (1 + Math.exp(score[0] - score[1])))
+  const spamScore = Math.round(100 / (1 + Math.exp(score[0] - score[1])))
+  if (spamScore >= threshold) return 'spam'
+  // 未知字对不参与评分。样本覆盖不足或只分析了前缀时，不凭低分直接放行。
+  if (spamScore <= 5 && seen.length >= features.size * 0.8 && text.length <= 2048) return 'normal'
+  return 'unknown'
 }
 export function content(m) {
   const body = m.contact
@@ -145,17 +151,21 @@ export async function classify(c, v, m, data, edited) {
   })
   if (keyword) return '关键词 · ' + keyword
   if (desk.first_link && !v.message_count && hasLink) return '首条外链'
+  const needsReview = !!(hasLink || body.includes('@') || kind !== 'text' || m.forward_origin)
   if (
     desk.observe_minutes &&
     (!v.message_count || now() - v.first_seen < desk.observe_minutes * 60) &&
-    (hasLink || body.includes('@') || kind !== 'text' || m.forward_origin)
+    needsReview
   )
     return '新访客观察期'
-  if (desk.local_ml && body && (await probability(c, v, body)) >= desk.ml_threshold) return '本地分类'
-  const result = await analyze(c, body, a.translation ? a.admin_language : null, a.moderation).catch(
-    () => ({}),
-  )
-  if (a.moderation && result.score >= a.threshold) return 'AI 广告评分 ' + result.score
+  if (!body) return null
+  const verdict = desk.local_ml ? await localVerdict(c, v, body, desk.ml_threshold) : 'unknown'
+  if (verdict === 'spam') return '本地分类'
+  // 链接、转发和附件不能仅靠正文判定为正常。
+  const moderate = a.moderation && (verdict === 'unknown' || needsReview)
+  if (!moderate && !a.translation) return null
+  const result = await analyze(c, body, a.translation ? a.admin_language : null, moderate).catch(() => ({}))
+  if (moderate && result.score >= a.threshold) return 'AI 广告评分 ' + result.score
   if (result.language && !edited)
     await c.db.run(
       'UPDATE visitors SET lang=?,lang_at=unixepoch() WHERE bot=? AND scope=? AND uid=?',

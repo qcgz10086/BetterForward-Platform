@@ -257,7 +257,7 @@ export async function inbox(c, action, id) {
       )
       if (!claimed) conflict()
       if (!(await updateDelivered(c, v, claimed, claimed))) {
-        await relay(c, v, claimed, false)
+        await relay(c, v, { ...claimed, origin: 'in' })
         const changed = await db.one(
           `UPDATE events SET origin='in',reason=NULL WHERE id=? AND revision=? RETURNING id`,
           row.id,

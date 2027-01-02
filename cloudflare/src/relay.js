@@ -36,17 +36,13 @@ async function createThread(c, v) {
   v.thread = thread
   return thread
 }
-export async function relay(c, v, event, spam) {
+export async function relay(c, v, event) {
   const { bot, db, tg } = c
-  if (!bot.group_id && (!bot.owner || spam)) return
+  if (event.origin !== 'in' || (!bot.group_id && !bot.owner)) return
   const dest = bot.group_id || bot.owner
   const params = { chat_id: dest, from_chat_id: v.uid, message_id: event.mid }
   if (bot.group_id) {
-    if (spam && !bot.spam_thread) {
-      bot.spam_thread = (await tg('createForumTopic', { chat_id: dest, name: '垃圾消息' })).message_thread_id
-      await db.run('UPDATE bots SET spam_thread=? WHERE id=?', bot.spam_thread, bot.id)
-    }
-    params.message_thread_id = spam ? bot.spam_thread : v.thread || (await createThread(c, v))
+    params.message_thread_id = v.thread || (await createThread(c, v))
   } else {
     params.reply_markup = {
       inline_keyboard: [
@@ -59,24 +55,22 @@ export async function relay(c, v, event, spam) {
       ],
     }
   }
-  if (!spam && event.reply_id) {
+  if (event.reply_id) {
     const prev = await mappedMessage(c, v, event.reply_id, false)
     const target = bot.group_id ? prev?.group_mid : prev?.owner === dest ? prev.relay_id : null
     if (target) params.reply_parameters = { message_id: target, allow_sending_without_reply: true }
   }
   const copy = await tg('copyMessage', params)
-  if (!spam) {
-    await db.run(
-      'UPDATE events SET group_mid=?,owner=?,relay_id=?,status=? WHERE id=?',
-      bot.group_id ? copy.message_id : null,
-      bot.group_id ? null : dest,
-      bot.group_id ? null : copy.message_id,
-      'sent',
-      event.id,
-    )
-    if (event.translation)
-      await syncTranslation(c, dest, copy.message_id, event, event.translation, params.message_thread_id)
-  }
+  await db.run(
+    'UPDATE events SET group_mid=?,owner=?,relay_id=?,status=? WHERE id=?',
+    bot.group_id ? copy.message_id : null,
+    bot.group_id ? null : dest,
+    bot.group_id ? null : copy.message_id,
+    'sent',
+    event.id,
+  )
+  if (event.translation)
+    await syncTranslation(c, dest, copy.message_id, event, event.translation, params.message_thread_id)
 }
 // 优先使用消息映射的唯一索引，仅在引用译文时查询分段记录。
 async function mappedMessage(c, v, id, group) {
@@ -101,7 +95,7 @@ async function mappedMessage(c, v, id, group) {
 }
 export async function forward(c, v, event) {
   try {
-    await relay(c, v, event, event.origin === 'hold')
+    await relay(c, v, event)
   } catch (e) {
     await c.db.run("UPDATE events SET status='failed' WHERE id=?", event.id)
     if (e.status !== 403 && e.status !== 502) throw e
@@ -377,8 +371,10 @@ export async function visitor(c, m, callback, edited) {
   data.reason = await classify(c, v, m, data, edited)
   check(
     await db.one(
-      'SELECT 1 FROM bots b JOIN accounts a ON a.id=b.account WHERE b.id=? AND b.enabled=1 AND b.connected=1 AND a.is_active=1 AND b.token=? AND b.owner IS ?',
-      bot.id,
+      `SELECT 1 FROM bots b JOIN accounts a ON a.id=b.account JOIN visitors v ON v.bot=b.id
+       WHERE b.id=? AND v.scope=? AND v.uid=? AND v.banned=0 AND coalesce(b.group_id,0)=v.scope
+       AND b.enabled=1 AND b.connected=1 AND a.is_active=1 AND b.token=? AND b.owner IS ?`,
+      ...address(v),
       bot.token,
       bot.owner,
     ),
@@ -415,8 +411,9 @@ export async function visitor(c, m, callback, edited) {
     return
   }
   const entry = await record(c, v, origin, data)
+  if (origin === 'hold') return
   await forward(c, v, { ...entry, reply_id: m.reply_to_message?.message_id })
-  if (!data.reason) await automatic(c, v, data.body).catch(ignore)
+  await automatic(c, v, data.body).catch(ignore)
 }
 
 // 已送达的消息可能在编辑后被拦截。放行时沿用原消息和话题映射。
@@ -462,15 +459,63 @@ async function edit(c, chat_id, message_id, d) {
     return c.tg('editMessageMedia', { ...p, media: { type: d.kind, media: d.file_id, caption: d.body } })
   return c.tg('editMessageCaption', { ...p, caption: d.body })
 }
+async function moderateVisitor(c, m, cmd, arg, reply) {
+  const { bot, db } = c
+  const scopeArgs = [bot.id, bot.group_id]
+  if (arg && (!/^[1-9]\d*$/.test(arg) || !Number.isSafeInteger(Number(arg))))
+    return reply('请填写有效的数字访客 ID，例如 /' + cmd + ' 123456')
+  const topic = m.message_thread_id && await db.one(
+    'SELECT uid FROM visitors WHERE bot=? AND scope=? AND thread=?',
+    ...scopeArgs,
+    m.message_thread_id,
+  )
+  const ref = m.reply_to_message
+  const quoted = ref?.message_id && (!ref.chat || ref.chat.id === bot.group_id) && await db.one(
+    'SELECT uid FROM events WHERE bot=? AND scope=? AND group_mid=?',
+    ...scopeArgs,
+    ref.message_id,
+  )
+  const targets = new Set([Number(arg), topic?.uid, quoted?.uid].filter(Boolean))
+  if (targets.size > 1) return reply('话题、引用或指定的访客 ID 不一致，未执行操作。')
+  if (!targets.size)
+    return reply('无法确定访客。请在访客话题中发送，引用已转发的消息，或使用 /' + cmd + ' 访客 ID。')
+  const [uid] = targets
+  const args = [...scopeArgs, uid]
+  const [updated] = await db.batch([
+    db.prepare('UPDATE visitors SET banned=?' + where, Number(cmd === 'ban'), ...args),
+    db.prepare('DELETE FROM challenges' + where + " AND kind='verify'", ...args),
+  ])
+  if (!updated.meta.changes) return reply('当前群未找到该访客，请核对访客 ID。')
+  return reply((cmd === 'ban' ? '已封禁' : '已解除封禁') + '访客 ' + uid)
+}
+
 async function groupMessage(c, m, edited, callback) {
   const { bot, db, tg } = c
-  if (!bot.group_id || m.chat.id !== bot.group_id || m.from?.is_bot || !m.from?.id) return
-  const member = await tg('getChatMember', { chat_id: bot.group_id, user_id: m.from.id })
-  if (!['creator', 'administrator'].includes(member.status)) return
+  if (!bot.group_id || m.chat.id !== bot.group_id) return
   const reply = (text) => send(c, bot.group_id, text, { message_thread_id: m.message_thread_id })
-  const addressed = m.text?.match(/^\/\w+@(\w+)/)?.[1]
+  const [, name, addressed, arg = ''] = m.text?.trim().match(/^\/(\w+)(?:@(\w+))?(?:\s+([\s\S]*))?$/) || []
   if (addressed && addressed.toLowerCase() !== bot.username.toLowerCase()) return
-  const [cmd, arg = ''] = m.text?.match(/^\/(\w+)(?:@\w+)?(?:\s+([\s\S]*))?$/)?.slice(1) || []
+  const cmd = name?.toLowerCase()
+  const moderation = cmd === 'ban' || cmd === 'unban'
+  if (moderation && edited) return
+  if (m.sender_chat) {
+    // 匿名管理员以当前群身份发言。关联频道和自动转发均无管理权限。
+    if (!moderation || m.sender_chat.id !== bot.group_id || m.is_automatic_forward) return
+  } else {
+    if (m.from?.is_bot || !m.from?.id) return
+    let member
+    try {
+      member = await tg('getChatMember', { chat_id: bot.group_id, user_id: m.from.id })
+    } catch (error) {
+      if (!moderation) throw error
+      return reply('无法核实管理员身份，未执行操作。请检查机器人群权限后重试。')
+    }
+    if (!['creator', 'administrator'].includes(member.status)) {
+      if (moderation) return reply('仅群主或群管理员可以封禁或解除封禁。')
+      return
+    }
+  }
+  if (moderation) return moderateVisitor(c, m, cmd, arg, reply)
   if (callback?.data?.startsWith('terminate:')) {
     const thread = Number(callback.data.split(':')[1])
     const row = await db.one(
@@ -498,7 +543,7 @@ async function groupMessage(c, m, edited, callback) {
     return reply('访客 ' + stats.users + ' · 消息 ' + (stats.messages || 0))
   }
   const v =
-    !m.message_thread_id && ['ban', 'unban', 'terminate'].includes(cmd) && /^\d+$/.test(arg)
+    !m.message_thread_id && cmd === 'terminate' && /^\d+$/.test(arg)
       ? await getVisitor(c, Number(arg))
       : await db.one(
           'SELECT * FROM visitors WHERE bot=? AND scope=? AND thread=?',
@@ -532,10 +577,6 @@ async function groupMessage(c, m, edited, callback) {
   }
   if (cmd) {
     switch (cmd) {
-      case 'ban':
-      case 'unban':
-        await update('banned=?', Number(cmd === 'ban'))
-        return reply(cmd === 'ban' ? '已封禁' : '已解除封禁')
       case 'verify':
         if (!['true', 'false'].includes(arg)) return reply('/verify true | false')
         await update('verified_at=?', arg === 'true' ? now() : null)

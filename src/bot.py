@@ -396,8 +396,9 @@ class TGBot:
                 logger.error(_("Bot doesn't have {} permission").format(key))
                 self.bot.send_message(self.group_id, _("Bot doesn't have {} permission").format(key))
 
-        # Check and create spam topic if not exists
-        self._ensure_spam_topic()
+        # Hosted bots use the review inbox instead of a Telegram spam topic.
+        if self.mode == "polling":
+            self._ensure_spam_topic()
 
         if not self.skip_startup_notify:
             self.bot.send_message(self.group_id, _("Bot started successfully"))

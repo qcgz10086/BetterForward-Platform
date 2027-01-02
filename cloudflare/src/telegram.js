@@ -238,12 +238,8 @@ export async function manage(c, action) {
       if (bot.group_id) Object.assign(checks, await group(tg, bot.group_id, bot.id))
       return { ...describe(bot), checks }
     }
-    case 'reset-spam-topic': {
-      check(bot.group_id && running(bot))
-      const result = await tg('createForumTopic', { chat_id: bot.group_id, name: '垃圾消息' })
-      await db.run('UPDATE bots SET spam_thread=? WHERE id=?', result.message_thread_id, bot.id)
-      return { ok: true }
-    }
+    case 'reset-spam-topic':
+      throw new Problem(410, '拦截消息仅保存在面板拦截箱，无需重建群话题。')
     case 'pair': {
       check(running(bot) && bot.panel_only && !bot.owner, '请先启用面板收件并解除原绑定')
       const code = random()

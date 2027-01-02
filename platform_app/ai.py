@@ -164,10 +164,10 @@ class Assistant:
                 target = row[0] if row else None
         return target if isinstance(target, str) and re.fullmatch(LANGUAGE, target) else None
 
-    def process(self, message, user_id, incoming, cache, cursor):
+    def process(self, message, user_id, incoming, cache, cursor, *, local_normal=False):
         """Return translation, spam details and the language to remember after delivery."""
         original = message.text or message.caption
-        moderate = incoming and self.config.moderation and not getattr(message, '_approved', False)
+        moderate = incoming and self.config.moderation and not local_normal and not getattr(message, '_approved', False)
         if not original or not original.strip() or not (moderate or self.config.translation):
             return None, None, None
         target = None

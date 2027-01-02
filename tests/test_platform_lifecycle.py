@@ -517,55 +517,27 @@ def test_failed_webhook_registration_retries_delivery_after_recovery(api, monkey
     assert delivered.wait(3)
 
 
-@pytest.mark.parametrize("error_code", [400, 403, 401])
-def test_only_pinning_the_spam_notice_is_optional(api, monkeypatch, error_code):
-    def reject_pin(*args, **kwargs):
-        raise make_api_error("Could not pin message", error_code)
+def test_hosted_bots_never_create_spam_topic_or_pin_notice(api, monkeypatch):
+    calls = []
+    monkeypatch.setattr("telebot.apihelper.create_forum_topic", lambda **kw: calls.append("create"))
+    monkeypatch.setattr(TeleBot, "pin_chat_message", lambda *a, **kw: calls.append("pin"))
+    bot = create_bot(api)
+    assert bot["status"] == "running"
+    instance = api.app.state.manager.instances[bot["id"]]
+    assert not instance.cache.get("spam_topic_id")
+    assert api.post(f"/api/bots/{bot['id']}/reset-spam-topic").status_code == 410
+    assert not calls
 
-    monkeypatch.setattr(TeleBot, "pin_chat_message", reject_pin)
+
+def test_legacy_spam_topic_is_not_reused_after_reload(api, monkeypatch):
     bot = create_bot(api)
     manager = api.app.state.manager
-    if error_code == 401:
-        assert bot["status"] == "error" and bot["id"] not in manager.instances
-    else:
-        assert bot["status"] == "running"
-        instance = manager.instances[bot["id"]]
-        assert instance.database.get_setting("spam_topic") == "99"
-        assert instance.cache.get("spam_topic_id") == 99
-
-
-def test_failed_spam_topic_reset_keeps_previous_destination(api, monkeypatch):
-    bot = create_bot(api)
-    instance = api.app.state.manager.instances[bot["id"]]
-
-    def refuse_creation(**kwargs):
-        raise make_api_error("Cannot manage topics", 403)
-
-    monkeypatch.setattr("telebot.apihelper.create_forum_topic", refuse_creation)
-    path = f"/api/bots/{bot['id']}/reset-spam-topic"
-    assert api.post(path).status_code == 502
-    assert instance.database.get_setting("spam_topic") == "99"
-    assert instance.cache.get("spam_topic_id") == 99
-    monkeypatch.setattr("telebot.apihelper.create_forum_topic", lambda **kw: {"message_thread_id": 100})
-    assert api.post(path).status_code == 200
-    assert instance.database.get_setting("spam_topic") == instance.cache.get("setting_spam_topic") == "100"
-    assert instance.cache.get("spam_topic_id") == 100
-
-
-@pytest.mark.parametrize("step", ["send_message", "pin_chat_message"])
-def test_spam_topic_reset_publishes_only_after_notice_succeeds(api, monkeypatch, step):
-    bot = create_bot(api)
-    instance = api.app.state.manager.instances[bot["id"]]
-    monkeypatch.setattr("telebot.apihelper.create_forum_topic", lambda **kw: {"message_thread_id": 100})
-
-    def fail(*a, **kw):
-        raise make_api_error("Retry later", 429)
-
-    monkeypatch.setattr(instance.bot, step, fail)
-    assert api.post(f"/api/bots/{bot['id']}/reset-spam-topic").status_code == 502
-    assert instance.database.get_setting("spam_topic") == "99"
-    assert instance.cache.get("setting_spam_topic") == "99"
-    assert instance.cache.get("spam_topic_id") == 99
+    instance = manager.instances[bot["id"]]
+    instance.database.set_setting("spam_topic", "99")
+    manager.reload_bot(bot["id"])
+    current = manager.instances[bot["id"]]
+    assert current.database.get_setting("spam_topic") == "99"
+    assert not current.cache.get("spam_topic_id")
 
 
 def test_quota_is_checked_before_telegram_and_again_before_commit(api, monkeypatch):

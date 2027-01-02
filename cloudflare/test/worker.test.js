@@ -15,6 +15,7 @@ const origin = 'https://inbox.example.org'
 const password = 'test-only-long-password',
   token = '123456:' + 'A'.repeat(35),
   master = '777777:' + 'M'.repeat(35)
+const aiRequests = []
 const hooks = new Map(),
   calls = []
 let fail = false,
@@ -44,12 +45,14 @@ const options = () =>
       const url = new URL(req.url)
       if (url.hostname === 'api.github.com' && url.pathname.endsWith('/git/ref/heads/main'))
         return Response.json({ object: { sha: 'a'.repeat(40) } })
-      if (url.hostname === 'api.openai.com' || url.href === 'https://ai.gateway.com/v1/chat/completions')
+      if (url.hostname === 'api.openai.com' || url.href === 'https://ai.gateway.com/v1/chat/completions') {
+        aiRequests.push((await req.json()).messages[0].content)
         return Response.json({
           choices: [
             { message: { content: JSON.stringify({ score: 5, language: 'en', translation: '你好' }) } },
           ],
         })
+      }
       if (url.hostname === 'challenges.cloudflare.com')
         return Response.json({
           success: true,
@@ -69,13 +72,14 @@ const options = () =>
         ? Object.fromEntries(await req.formData())
         : await req.json()
       calls.push({ id: Number(id), method, ...body })
-      if (fail) return Response.json({ ok: false, error_code: 403 })
+      if (fail || (method === 'getChatMember' && body.user_id === 983))
+        return Response.json({ ok: false, error_code: 403 })
       if (method === 'setWebhook') hooks.set(Number(id), body)
       const out = {
         getMe: { id: Number(id), username: 'support' + id + '_bot', first_name: '测试机器人' },
         getWebhookInfo: hooks.get(Number(id)),
         getChat: { is_forum: true, title: '话题群' },
-        getChatMember: { status: 'administrator', can_manage_topics: true, can_delete_messages: true },
+        getChatMember: { status: body.user_id === 982 ? 'member' : 'administrator', can_manage_topics: true, can_delete_messages: true },
         createForumTopic: { message_thread_id: 100 + calls.length },
         getFile: { file_path: 'photos/test.jpg' },
       }
@@ -670,11 +674,188 @@ test('切换话题群、候选群、群回复、模板、编辑、权限与反�
     fail = false
   }
   assert.equal((await call(inbox + '/messages?kind=hold')).items[0].id, held.id)
-  await post(base + '/reset-spam-topic')
-  assert.equal(calls.at(-1).method, 'createForumTopic')
+  const count = calls.length
+  await post(base + '/reset-spam-topic', {}, 410)
+  assert.equal(calls.length, count)
   await put(base, { panel_only: true })
   assert.ok((await call(inbox)).items.some((i) => i.uid === 13))
 })
+test('访客专属话题内普通及匿名管理员可封禁，封禁后的消息不会转发', async () => {
+  const chat = { id: -123456, type: 'supergroup', is_forum: true }
+  await put(base, { group_id: chat.id })
+  try {
+    await incoming(917, '开始会话')
+    const topic = { chat, message_thread_id: calls.at(-1).message_thread_id, is_topic_message: true }
+    const anonymous = { ...topic, sender_chat: chat, from: { id: 1087968824, is_bot: true } }
+    for (const sender of [topic, anonymous]) {
+      const index = calls.length
+      await incoming(981, '/ban', sender)
+      assert.ok(calls.slice(index).some(c =>
+        c.method === 'sendMessage' && c.chat_id === chat.id &&
+        c.message_thread_id === topic.message_thread_id && c.text.includes('已封禁')
+      ), sender === anonymous ? '匿名管理员未收到回执' : '管理员未收到回执')
+      const before = calls.length
+      await incoming(917, '封禁后的消息')
+      assert.equal(calls.slice(before).some(c => c.chat_id === chat.id), false)
+      await incoming(981, '/unban', sender)
+      assert.match(calls.at(-1).text, /已解除封禁/)
+    }
+  } finally {
+    await put(base, { panel_only: true })
+  }
+})
+
+test('广告只进拦截箱，放行后才向访客话题投递一次', async () => {
+  const group = -123456
+  await put(base, { group_id: group })
+  try {
+    const start = calls.length
+    await incoming(914, 'spam')
+    const held = (await call(inbox + '/messages?kind=hold&uid=914')).items[0]
+    assert.equal(held.origin, 'hold')
+    assert.deepEqual(calls.slice(start).filter(c => c.chat_id === group), [])
+    const release = { scope: group, action: 'release', revision: held.revision }
+    await post(inbox + '/review/' + held.id, release)
+    await post(inbox + '/review/' + held.id, release, 409)
+    const sent = calls.slice(start).filter(c => c.chat_id === group && c.method === 'copyMessage')
+    assert.equal(sent.length, 1)
+    assert.ok(sent[0].message_thread_id)
+  } finally {
+    await put(base, { panel_only: true })
+  }
+})
+
+test('已有话题的访客触发 AI 评分拦截后不向群里发送文字或媒体', async () => {
+  const group = -123456
+  await put(base, { group_id: group })
+  await incoming(918, '已有会话')
+  const state = await call(base + '/ai')
+  const saved = await put(base + '/ai', {
+    config: { ...state.config, moderation: true, threshold: 5 },
+    revision: state.revision, api_key: 'test-only',
+  })
+  try {
+    const start = calls.length
+    await incoming(918, undefined, { caption: '广告图片', photo: [{ file_id: 'photo' }] })
+    const held = (await call(inbox + '/messages?kind=hold&uid=918')).items[0]
+    assert.match(held.reason, /AI 广告评分/)
+    assert.deepEqual(calls.slice(start).filter(c => c.chat_id === group), [])
+  } finally {
+    await put(base + '/ai', { config: state.config, revision: saved.revision, clear_key: true })
+    await put(base, { panel_only: true })
+  }
+})
+
+test('本地先判广告和正常消息，只有不确定时才调用 AI 审核，翻译独立', async () => {
+  const state = await call(base + '/ai')
+  const desk = await call(inbox + '/settings')
+  const config = { ...state.config, moderation: true, threshold: 5, translation: false }
+  let saved = await put(base + '/ai', { config, revision: state.revision, api_key: 'test-only' })
+  const count = aiRequests.length
+  const held = async uid => (await call(inbox + '/messages?kind=hold&uid=' + uid)).items[0]
+  const received = async uid => (await call(inbox + '/messages?uid=' + uid)).items[0]
+  try {
+    await put(inbox + '/settings', {
+      normalize: true, first_link: true, observe_minutes: 5, local_ml: true, ml_threshold: 95,
+    })
+    for (const [uid, text, reason] of [
+      [920, 'Ｓ p a m', '关键词 · spam'],
+      [921, 'https://example.org', '首条外链'],
+      [922, '@someone', '新访客观察期'],
+      [923, '免费领取红包点击链接加群', '本地分类'],
+    ]) {
+      await incoming(uid, text)
+      assert.equal((await held(uid)).reason, reason)
+    }
+    assert.equal(aiRequests.length, count)
+    const normal = message(924, '麻烦帮我查询订单')
+    await deliver(normal)
+    assert.equal(aiRequests.length, count, '高置信正常消息不应调用 AI')
+    assert.equal((await received(924)).origin, 'in')
+
+    await hook({ update_id: ++seq, edited_message: { ...normal, text: '未知' } })
+    assert.equal(aiRequests.length, count + 1)
+    assert.match(aiRequests.at(-1), /Set score/)
+    assert.match((await held(924)).reason, /AI 广告评分/)
+    await incoming(925, '麻烦帮我查询订单 星空山川银河极光')
+    assert.equal(aiRequests.length, count + 2, '大量未知内容不能凭正常前缀直接放行')
+
+    saved = await put(base + '/ai', { config: { ...config, translation: true }, revision: saved.revision })
+    await incoming(926, '免费领取红包点击链接加群')
+    assert.equal(aiRequests.length, count + 2, '本地已拦截不翻译')
+    await incoming(927, 'where is my order')
+    assert.equal(aiRequests.length, count + 3)
+    assert.doesNotMatch(aiRequests.at(-1), /Set score/)
+    assert.match(aiRequests.at(-1), /Set translation/)
+    assert.equal((await received(927)).translation, '你好')
+    await incoming(928, 'xyz')
+    assert.equal(aiRequests.length, count + 4)
+    assert.match(aiRequests.at(-1), /Set score/)
+    assert.match(aiRequests.at(-1), /Set translation/)
+    assert.match((await held(928)).reason, /AI 广告评分/)
+    await put(inbox + '/settings', { first_link: false, observe_minutes: 0 })
+    await incoming(930, '麻烦帮我查询订单', {
+      entities: [{ type: 'text_link', offset: 0, length: 2, url: 'https://example.org' }],
+    })
+    assert.equal(aiRequests.length, count + 5)
+    assert.match(aiRequests.at(-1), /Set score/)
+    await put(inbox + '/settings', { local_ml: false })
+    await incoming(929, '麻烦帮我查询订单')
+    assert.equal(aiRequests.length, count + 6)
+    assert.match(aiRequests.at(-1), /Set score/)
+  } finally {
+    await put(inbox + '/settings', desk)
+    await put(base + '/ai', { config: state.config, revision: saved.revision, clear_key: true })
+  }
+})
+
+test('群内封禁支持指定 ID、引用与匿名管理员，缺少目标时提示且不误封', async () => {
+  const chat = { id: -123456, type: 'supergroup', is_forum: true }
+  const command = (text, extra) => incoming(981, text, { chat, ...extra })
+  const banned = async uid => (await db.prepare(
+    'SELECT banned FROM visitors WHERE bot=123456 AND scope=? AND uid=?',
+  ).bind(chat.id, uid).first()).banned
+  await put(base, { group_id: chat.id })
+  try {
+    await incoming(915, '正常消息')
+    const thread = calls.at(-1).message_thread_id
+    const ref = { message_id: 1000 + calls.length, chat }
+    await incoming(916, 'spam')
+    await command('/ban', { message_thread_id: 98765 })
+    assert.match(calls.at(-1).text, /访客 ID/)
+    await command('/ban@support123456_bot 916 ', { message_thread_id: 98765 })
+    assert.equal(await banned(916), 1)
+    assert.equal(await banned(915), 0)
+    const before = calls.length
+    await incoming(916, '封禁后不应转发')
+    assert.equal(calls.slice(before).some(c => c.chat_id === chat.id), false)
+    await command('/unban 916', { message_thread_id: 1 })
+    assert.equal(await banned(916), 0)
+    await command('/ban', { reply_to_message: ref })
+    assert.equal(await banned(915), 1)
+    const anon = { sender_chat: chat, from: { id: 1087968824, is_bot: true }, message_thread_id: thread }
+    await command('/unban', anon)
+    assert.equal(await banned(915), 0)
+    await command('/ban', { ...anon, sender_chat: { id: -990, type: 'channel' } })
+    await command('/ban', { from: { id: 982 }, message_thread_id: thread })
+    assert.match(calls.at(-1).text, /仅群主或群管理员/)
+    await command('/ban', { from: { id: 983 }, message_thread_id: thread })
+    assert.match(calls.at(-1).text, /无法核实管理员身份/)
+    await command('/ban 916', { message_thread_id: thread })
+    assert.match(calls.at(-1).text, /不一致/)
+    assert.equal(await banned(916), 0)
+    await command('/ban@another_bot', { message_thread_id: thread })
+    await command('/ban abc', { message_thread_id: thread })
+    assert.equal(await banned(915), 0)
+    await command('/ban', anon)
+    assert.equal(await banned(915), 1)
+    await command('/unban', { message_thread_id: thread })
+    assert.equal(await banned(915), 0)
+  } finally {
+    await put(base, { panel_only: true })
+  }
+})
+
 test('话题命令、拦截编辑后放行与撤回沿用同一条映射', async () => {
   const group = -123456
   await put(base, { group_id: group })
@@ -690,7 +871,9 @@ test('话题命令、拦截编辑后放行与撤回沿用同一条映射', async
   await deliver(msg)
   const original = 1000 + calls.length
   const change = (text) => hook({ update_id: ++seq, edited_message: { ...msg, text } })
+  const beforeEdit = calls.length
   await change('spam01')
+  assert.deepEqual(calls.slice(beforeEdit).filter(c => c.chat_id === group), [])
   const held = (await call(inbox + '/messages?kind=hold&uid=913')).items[0]
   await post(inbox + '/review/' + held.id, { scope: group, action: 'release', revision: held.revision })
   assert.equal(calls.at(-1).method, 'editMessageText')

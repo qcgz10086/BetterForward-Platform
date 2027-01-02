@@ -235,15 +235,17 @@ class MessageHandler:
             detected, info = self.spam_detector_manager.detect_spam(message)
             if detected:
                 return None, info or {}, None
+        local_normal = False
         if check_spam and self.inbox:
-            local = self.inbox.detect(cursor, message)
+            local, local_normal = self.inbox.detect(cursor, message)
             if local:
                 return None, local, None
         ai = self.ai
         if ai is None or not self.ai_slots.acquire(blocking=False):
             return None, None, None
         try:
-            translation, spam, language = ai.process(message, user_id, incoming, self.cache, cursor)
+            translation, spam, language = ai.process(
+                message, user_id, incoming, self.cache, cursor, local_normal=local_normal)
         finally:
             self.ai_slots.release()
         # A slow provider leaves time for the operator to ban a visitor or revoke media access.
@@ -257,13 +259,9 @@ class MessageHandler:
         if self.inbox:
             with get_db_connection(self.db_path) as db:
                 self.inbox.record(db.cursor(), message, message.from_user.id, 'hold', spam=spam_info)
-            if not self.group_id:
-                return
-        # Get spam topic ID from cache
-        spam_topic_id = self.cache.get("spam_topic_id")
-        if self.inbox and not spam_topic_id:
-            logger.warning('No spam topic available. Message retained in the inbox review queue.')
             return
+        # Standalone polling has no review inbox.
+        spam_topic_id = self.cache.get("spam_topic_id")
         if spam_topic_id is None:
             # Fallback to main topic if spam topic not configured
             spam_topic_id = None
@@ -659,6 +657,8 @@ class MessageHandler:
             user_id = user_id[0] if user_id is not None else None
 
         if user_id is not None:
+            if self.inbox and is_user_blocked(cursor, user_id):
+                return
             if self.inbox and self.inbox.has_group_reply(cursor, user_id, message.message_id):
                 return
             through = self.inbox.latest_incoming(cursor, user_id) if self.inbox else None

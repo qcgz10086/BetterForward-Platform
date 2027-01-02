@@ -112,6 +112,11 @@ def test_translation_remembers_language_per_visitor_and_escapes_html(api, hosted
         assert db.execute('SELECT COUNT(*) FROM messages').fetchone()[0] == 4
 
 
+def held_reasons(api, bot):
+    rows = api.get(f"/api/bots/{bot['id']}/inbox/messages", params={"kind": "hold"}).raise_for_status().json()
+    return {item["body"]: item["reason"] for item in rows["items"]}
+
+
 def test_threshold_and_edited_ad_go_to_spam_without_overwriting_original(api, hosted, provider, monkeypatch):
     bot, engine, sent = hosted
     path = f"/api/bots/{bot['id']}/ai"
@@ -131,8 +136,8 @@ def test_threshold_and_edited_ad_go_to_spam_without_overwriting_original(api, ho
     deliver(api, bot, inbound(11, 'ad'))
     deliver(api, bot, {'update_id': 12, 'edited_message': inbound(10, 'edited ad')['message']})
     assert len(calls) == 3 and not edits
-    assert topics == [456] + [engine.cache.get('spam_topic_id')] * 4
-    assert '85.00%' in sent[2] and '99.00%' in sent[4]
+    assert topics == [456] and sent == ['question']
+    assert held_reasons(api, bot) == {'ad': 'AI · 85%', 'edited ad': 'AI · 99%'}
     assert api.get(path.replace('/ai', '/stats')).json()['incoming_today'] == 1
 
 
@@ -167,7 +172,8 @@ def test_fail_open_and_keyword_priority(api, hosted, provider):
     assert sent == [(bot['group_id'], 'original')] * 3
     api.post(path + '/spam-keywords', json={'keywords': 'local-filter'}).raise_for_status()
     deliver(api, bot, inbound(20, 'local-filter'))
-    assert len(calls) == 3 and len(sent) == 5
+    assert len(calls) == 3 and len(sent) == 3
+    assert 'local-filter' in held_reasons(api, bot)
 
 
 def test_ai_isolated_by_owner_and_bot_after_restart(api, hosted, provider):
@@ -264,7 +270,7 @@ def test_valid_ad_score_survives_a_missing_or_malformed_translation(api, hosted,
     api.put(path, json=settings(moderation=True, translation=True)).raise_for_status()
     provider[1].append({'score': 99, **bad_translation})
     deliver(api, bot, inbound(10, 'unsolicited ad'))
-    assert len(sent) == 2 and '99.00%' in sent[1][1]
+    assert not sent and held_reasons(api, bot) == {'unsolicited ad': 'AI · 99%'}
     with closing(engine.database.get_connection()) as db:
         assert not db.execute('SELECT 1 FROM messages WHERE received_id=10').fetchall()
 
@@ -282,8 +288,8 @@ def test_local_keyword_in_media_caption_never_reaches_provider(api, hosted, prov
                              caption='Blocked ad')
     deliver(api, bot, update)
     assert provider[0] == []
-    assert photos[0]['message_thread_id'] == engine.cache.get('spam_topic_id')
-    assert 'blocked' in sent[-1][1].lower()
+    assert not photos and not sent
+    assert 'blocked' in held_reasons(api, bot)['Blocked ad'].lower()
 
 
 @pytest.mark.parametrize('deleted', [False, True])
@@ -353,7 +359,8 @@ def test_saving_ai_settings_does_not_reset_in_flight_limit(api, hosted, provider
         assert not provider[0] and sent == [(bot['group_id'], 'busy')]
     provider[1].append({'score': 80})
     deliver(api, bot, inbound(16, 'promotion'))
-    assert len(provider[0]) == 1 and '80.00%' in sent[-1][1]
+    assert len(provider[0]) == 1 and len(sent) == 1
+    assert held_reasons(api, bot) == {'promotion': 'AI · 80%'}
 
 
 @pytest.mark.parametrize('media', [False, True])
@@ -414,8 +421,8 @@ def test_excessive_ai_response_is_ignored_and_delivery_continues(api, hosted, pr
     deliver(api, bot, inbound(81, 'first'))
     provider[1].append({'score': 95})
     deliver(api, bot, inbound(82, 'second'))
-    assert len(sent) == 3 and sent[0] == (bot['group_id'], 'first')
-    assert '95.00%' in sent[-1][1]
+    assert sent == [(bot['group_id'], 'first')]
+    assert held_reasons(api, bot) == {'second': 'AI · 95%'}
 
 
 def test_deadline_cancels_slow_stream_and_frees_slot(api, hosted, provider, monkeypatch):
@@ -443,7 +450,7 @@ def test_deadline_cancels_slow_stream_and_frees_slot(api, hosted, provider, monk
         deliver(api, bot, inbound(91, 'slow'))
         assert second.closed and sent == [(bot['group_id'], 'slow')]
         deliver(api, bot, inbound(92, 'next'))
-    assert '93.00%' in sent[-1][1]
+    assert len(sent) == 1 and held_reasons(api, bot) == {'next': 'AI · 93%'}
 
 
 def test_connection_check_does_not_follow_redirects_or_return_provider_secrets(api, hosted, provider):
